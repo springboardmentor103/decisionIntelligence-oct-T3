@@ -21,9 +21,9 @@ public class CommunityController {
 
     /**
      * Category list endpoint:
-     * GET /api/communities/categories
+     * Supports both /api/categories and /api/communities/categories
      */
-    @GetMapping("/communities/categories")
+    @GetMapping({"/communities/categories", "/categories"})
     public ResponseEntity<List<String>> getCategories() {
         return ResponseEntity.ok(communityService.getCategories());
     }
