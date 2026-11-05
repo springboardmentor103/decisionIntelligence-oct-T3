@@ -1,4 +1,4 @@
-﻿# DecisionHub
+# DecisionHub
 
 Collaborative decision-making and polling platform.
 
