@@ -1,4 +1,4 @@
-import axios from 'axios';
+﻿import axios from 'axios';
 
 // Backend base URL configuration
 const API = axios.create({
@@ -23,5 +23,12 @@ API.interceptors.request.use(
 // Auth API Calls
 export const registerUser = (userData) => API.post('/auth/register', userData);
 export const loginUser = (credentials) => API.post('/auth/login', credentials);
+
+// Poll / voting API Calls
+export const getPolls = () => API.get('/polls');
+export const getPoll = (id) => API.get(`/polls/${id}`);
+export const submitVote = (pollId, optionIds) =>
+  API.post(`/polls/${pollId}/votes`, { optionIds });
+export const getResults = (pollId) => API.get(`/polls/${pollId}/results`);
 
 export default API;
