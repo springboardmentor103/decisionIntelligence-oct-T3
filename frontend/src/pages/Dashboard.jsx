@@ -85,11 +85,11 @@ const Dashboard = () => {
               <span>⊞</span>
               <span>Dashboard</span>
             </button>
-            <button className="flex items-center space-x-2 text-gray-400 hover:text-white transition">
+            <button onClick={() => navigate('/communities')} className="flex items-center space-x-2 text-gray-400 hover:text-white transition">
               <span>✓</span>
               <span>Decisions</span>
             </button>
-            <button className="flex items-center space-x-2 text-gray-400 hover:text-white transition">
+            <button onClick={() => navigate('/communities')} className="flex items-center space-x-2 text-gray-400 hover:text-white transition">
               <span>👥</span>
               <span>Communities</span>
             </button>
