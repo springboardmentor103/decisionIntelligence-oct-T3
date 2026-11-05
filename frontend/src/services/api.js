@@ -24,4 +24,28 @@ API.interceptors.request.use(
 export const registerUser = (userData) => API.post('/auth/register', userData);
 export const loginUser = (credentials) => API.post('/auth/login', credentials);
 
+// Community & Category API Calls (Mohan Dependency Integration)
+export const fetchCategories = () => API.get('/communities/categories');
+export const fetchCommunities = (category, search) => {
+  const params = {};
+  if (category && category !== 'All' && category !== 'all') params.category = category;
+  if (search) params.search = search;
+  return API.get('/communities', { params });
+};
+export const fetchCommunityById = (id) => API.get(`/communities/${id}`);
+export const fetchCommunityDecisions = (id) => API.get(`/communities/${id}/decisions`);
+
+// Decision & Results API Calls (Surya Responsibility & Bhanu Dependency Integration)
+export const fetchPublicDecisions = (category, search) => {
+  const params = {};
+  if (category && category !== 'All' && category !== 'all') params.category = category;
+  if (search) params.search = search;
+  return API.get('/decisions/public', { params });
+};
+
+export const fetchDecisionResults = (decisionId) => API.get(`/decisions/${decisionId}/results`);
+
+export const castVote = (decisionId, optionId, userEmail) =>
+  API.post(`/decisions/${decisionId}/vote`, { optionId, userEmail });
+
 export default API;
