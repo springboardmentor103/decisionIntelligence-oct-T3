@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('all');
-  
+
   // Local storage-la irundhu logged-in user eduthukrom
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
   const userName = storedUser.name || 'Alex Morgan';
-  const userInitials = userName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() || 'AM';
+  const userInitials =
+    userName
+      .split(' ')
+      .map((n) => n[0])
+      .join('')
+      .substring(0, 2)
+      .toUpperCase() || 'AM';
 
   const [notifications, setNotifications] = useState([
     {
@@ -50,7 +56,7 @@ const Dashboard = () => {
   ]);
 
   const markAllAsRead = () => {
-    setNotifications(notifications.map(n => ({ ...n, read: true })));
+    setNotifications(notifications.map((n) => ({ ...n, read: true })));
   };
 
   const handleLogout = () => {
@@ -59,7 +65,7 @@ const Dashboard = () => {
     navigate('/login');
   };
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
     <div className="min-h-screen bg-[#0d0f12] text-gray-200 font-sans">
@@ -87,6 +93,15 @@ const Dashboard = () => {
               <span>👥</span>
               <span>Communities</span>
             </button>
+
+            {/* + Create Decision Button Added */}
+            <Link
+              to="/create-decision"
+              className="bg-amber-400 hover:bg-amber-300 text-gray-950 font-bold px-3 py-1.5 rounded-lg text-xs transition shadow-sm flex items-center gap-1.5 active:scale-95 ml-2"
+            >
+              <span className="text-sm font-extrabold">+</span>
+              <span>Create Decision</span>
+            </Link>
           </nav>
         </div>
 
@@ -113,7 +128,7 @@ const Dashboard = () => {
               {userInitials}
             </div>
             <span className="text-sm font-medium text-white hidden sm:inline">{userName}</span>
-            <button 
+            <button
               onClick={handleLogout}
               title="Logout"
               className="text-gray-400 hover:text-red-400 text-xs ml-1 transition"
@@ -185,7 +200,7 @@ const Dashboard = () => {
           {/* Notifications List */}
           <div className="divide-y divide-gray-800/50">
             {notifications
-              .filter(n => {
+              .filter((n) => {
                 if (activeTab === 'unread') return !n.read;
                 if (activeTab === 'read') return n.read;
                 return true;
@@ -194,7 +209,9 @@ const Dashboard = () => {
                 <div
                   key={item.id}
                   className={`p-6 flex items-start justify-between transition hover:bg-gray-800/20 relative group ${
-                    !item.read ? 'border-l-2 border-amber-400 bg-amber-400/[0.01]' : 'border-l-2 border-transparent'
+                    !item.read
+                      ? 'border-l-2 border-amber-400 bg-amber-400/[0.01]'
+                      : 'border-l-2 border-transparent'
                   }`}
                 >
                   <div className="flex items-start space-x-4">
