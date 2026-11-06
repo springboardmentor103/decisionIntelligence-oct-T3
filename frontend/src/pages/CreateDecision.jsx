@@ -1,189 +1,221 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import decisionService from '../services/decisionService';
+const CreateDecision = () => {
+  const navigate = useNavigate();
 
-export default function CreateDecision() {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Career');
-  const [isPublic, setIsPublic] = useState(true);
+  const [formData, setFormData] = useState({
+    title: '',
+    description: '',
+    category: 'General',
+    deadline: '',
+  });
 
-  // Dynamic Options state
-  const [options, setOptions] = useState([
-    { title: '', pros: [''], cons: [''] },
-    { title: '', pros: [''], cons: [''] }
-  ]);
+  const [options, setOptions] = useState(['', '']);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleOptionTitleChange = (index, value) => {
-    const updatedOptions = [...options];
-    updatedOptions[index].title = value;
-    setOptions(updatedOptions);
-  };
+  // Handle text input changes
+// Form Submit Handler
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
 
-  const addOption = () => {
-    setOptions([...options, { title: '', pros: [''], cons: [''] }]);
-  };
+    // Validation
+    const cleanOptions = options.map((opt) => opt.trim()).filter(Boolean);
+    if (!formData.title.trim()) {
+      setError('Please enter a decision title.');
+      return;
+    }
+    if (cleanOptions.length < 2) {
+      setError('Please provide at least 2 distinct options.');
+      return;
+    }
 
-  const removeOption = (index) => {
-    if (options.length > 2) {
-      setOptions(options.filter((_, i) => i !== index));
-    } else {
-      alert('A decision needs at least 2 options to compare!');
+    setLoading(true);
+
+    try {
+      // Backend DTO format (DecisionRequest.java)
+      const decisionPayload = {
+        title: formData.title.trim(),
+        description: formData.description?.trim() || '',
+        creatorId: 1, // Default test user ID until dynamic auth context is linked
+        communityId: null, // Standalone decision
+        categoryId: 1, // Default Technology/Career category
+        visibility: 'PUBLIC',
+        deadline: formData.deadline ? new Date(formData.deadline).toISOString().slice(0, 19) : null
+      };
+
+      // Call service: Step A (Decision create) + Step B (Options loop)
+      const result = await decisionService.createDecisionWithOptions(decisionPayload, cleanOptions);
+      console.log('Decision and Options created successfully:', result);
+
+      // Redirect to Dashboard on success
+      navigate('/dashboard');
+    } catch (err) {
+      console.error('Failed to create decision:', err);
+      const serverMessage = err.response?.data?.message || err.message;
+      setError(`Failed to save decision: ${serverMessage}`);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const payload = {
-      title,
-      description,
-      category,
-      isPublic,
-      options
-    };
-
-    console.log('Decision Board Payload:', payload);
-    alert('Decision Board Created Successfully!');
-  };
-
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-gray-100 py-10 px-4 flex justify-center">
-      <div className="w-full max-w-3xl bg-[#131b26] border border-gray-800 rounded-2xl shadow-2xl p-8">
-        
+    <div className="min-h-screen bg-[#0d0f12] text-gray-200 font-sans p-6 md:p-12 flex justify-center items-center">
+      <div className="w-full max-w-2xl bg-[#13171e] border border-gray-800/80 rounded-2xl p-8 shadow-2xl">
         {/* Header */}
-        <div className="border-b border-gray-800 pb-5 mb-6 flex justify-between items-center">
+        <div className="flex items-center justify-between pb-6 border-b border-gray-800/60 mb-6">
           <div>
-            <h2 className="text-2xl font-bold text-white tracking-wide">
-              Create New <span className="text-amber-400">Decision Board</span>
-            </h2>
-            <p className="text-sm text-gray-400 mt-1">
-              Structure your dilemmas and gather insights from the community.
-            </p>
+            <h2 className="text-xl font-bold text-white tracking-tight">Create New Decision</h2>
+            <p className="text-xs text-gray-400 mt-1">Set up choices and get community / team consensus</p>
           </div>
-          <span className="px-3 py-1 bg-amber-400/10 text-amber-400 text-xs font-semibold rounded-full border border-amber-400/20">
-            Milestone 2
-          </span>
+          <button
+            onClick={() => navigate('/dashboard')}
+            className="text-gray-400 hover:text-white text-sm transition"
+          >
+            ✕ Cancel
+          </button>
         </div>
 
+        {error && (
+          <div className="mb-6 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-semibold">
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Title */}
+          {/* Decision Title */}
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Decision Title <span className="text-amber-400">*</span>
+            <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
+              Decision Title *
             </label>
             <input
               type="text"
+              name="title"
+              value={formData.title}
+              onChange={handleChange}
+              placeholder="e.g., Which tech stack for our next microservice?"
+              className="w-full px-4 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-white text-sm focus:outline-none focus:border-amber-400 transition"
               required
-              placeholder="e.g., MBA vs Job, iPhone vs Samsung"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-4 py-3 bg-[#0d141e] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
             />
           </div>
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
               Description / Context
             </label>
             <textarea
+              name="description"
               rows="3"
-              placeholder="Briefly describe what you are trying to decide..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-4 py-3 bg-[#0d141e] border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition resize-none"
+              value={formData.description}
+              onChange={handleChange}
+              placeholder="Provide background context to help voters decide..."
+              className="w-full px-4 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-white text-sm focus:outline-none focus:border-amber-400 transition resize-none"
             />
           </div>
 
-          {/* Category & Visibility Dropdowns */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Category & Deadline Row */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
                 Category
               </label>
               <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-4 py-3 bg-[#0d141e] border border-gray-700 rounded-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
+                name="category"
+                value={formData.category}
+                onChange={handleChange}
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-white text-sm focus:outline-none focus:border-amber-400 transition"
               >
-                <option value="Career">Career</option>
-                <option value="Education">Education</option>
-                <option value="Technology">Technology</option>
-                <option value="Travel">Travel</option>
-                <option value="Finance">Finance</option>
-                <option value="Lifestyle">Lifestyle</option>
+                <option value="General">General</option>
+                <option value="Tech & Architecture">Tech & Architecture</option>
+                <option value="Product Strategy">Product Strategy</option>
+                <option value="Team / Operations">Team / Operations</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Visibility
+              <label className="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">
+                Deadline
               </label>
-              <select
-                value={isPublic ? 'public' : 'private'}
-                onChange={(e) => setIsPublic(e.target.value === 'public')}
-                className="w-full px-4 py-3 bg-[#0d141e] border border-gray-700 rounded-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
-              >
-                <option value="public">Public (Open for community voting)</option>
-                <option value="private">Private (Invite only)</option>
-              </select>
+              <input
+                type="date"
+                name="deadline"
+                value={formData.deadline}
+                onChange={handleChange}
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-900/90 border border-gray-800 text-white text-sm focus:outline-none focus:border-amber-400 transition"
+              />
             </div>
           </div>
 
-          {/* Options to Compare */}
-          <div className="pt-4 border-t border-gray-800">
-            <div className="flex justify-between items-center mb-4">
-              <div>
-                <h3 className="text-base font-semibold text-white">Options to Compare</h3>
-                <p className="text-xs text-gray-400">Add the choices you want people to evaluate</p>
-              </div>
-              <button
-                type="button"
-                onClick={addOption}
-                className="text-xs bg-amber-400 hover:bg-amber-300 text-gray-950 font-bold px-3.5 py-2 rounded-lg transition active:scale-95 shadow-sm"
-              >
-                + Add Option
-              </button>
+          {/* Options / Choices */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-gray-400">
+                Poll Options (Min: 2, Max: 6) *
+              </label>
+              {options.length < 6 && (
+                <button
+                  type="button"
+                  onClick={addOption}
+                  className="text-amber-400 hover:text-amber-300 text-xs font-bold transition"
+                >
+                  + Add Option
+                </button>
+              )}
             </div>
 
             <div className="space-y-3">
-              {options.map((option, idx) => (
-                <div
-                  key={idx}
-                  className="p-3.5 bg-[#0d141e] border border-gray-800 rounded-xl flex items-center gap-3 transition hover:border-gray-700"
-                >
-                  <span className="text-xs font-bold text-amber-400 bg-amber-400/10 border border-amber-400/20 px-2.5 py-1 rounded-md">
-                    Option {idx + 1}
+              {options.map((option, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-gray-500 w-5 text-center">
+                    {index + 1}.
                   </span>
                   <input
                     type="text"
+                    value={option}
+                    onChange={(e) => handleOptionChange(index, e.target.value)}
+                    placeholder={`Option ${index + 1}`}
+                    className="flex-1 px-4 py-2 rounded-xl bg-gray-900/90 border border-gray-800 text-white text-sm focus:outline-none focus:border-amber-400 transition"
                     required
-                    placeholder={`e.g., Option ${String.fromCharCode(65 + idx)}`}
-                    value={option.title}
-                    onChange={(e) => handleOptionTitleChange(idx, e.target.value)}
-                    className="flex-1 bg-transparent text-white text-sm outline-none placeholder-gray-600 focus:text-white"
                   />
-                  <button
-                    type="button"
-                    onClick={() => removeOption(idx)}
-                    className="text-red-400 hover:text-red-300 text-xs font-semibold px-2.5 py-1 rounded border border-red-500/20 hover:bg-red-500/10 transition"
-                  >
-                    Delete
-                  </button>
+                  {options.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => removeOption(index)}
+                      className="p-2 text-gray-500 hover:text-red-400 transition text-sm"
+                      title="Remove Option"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Action Button */}
-          <div className="pt-2">
+          {/* Submit Actions */}
+          <div className="pt-4 border-t border-gray-800/60 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard')}
+              className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-400 hover:text-white transition"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
-              className="w-full py-3.5 bg-amber-400 hover:bg-amber-300 text-gray-950 font-bold text-sm tracking-wide rounded-xl shadow-lg transition active:scale-[0.99]"
+              disabled={loading}
+              className="bg-amber-400 hover:bg-amber-300 text-gray-950 font-bold px-6 py-2 rounded-xl text-sm transition shadow-md shadow-amber-400/20 active:scale-95 disabled:opacity-50"
             >
-              Publish Decision Board
+              {loading ? 'Creating...' : 'Publish Decision'}
             </button>
           </div>
         </form>
       </div>
     </div>
   );
-}
+};
+
+export default CreateDecision;
