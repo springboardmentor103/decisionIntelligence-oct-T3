@@ -33,6 +33,9 @@ public class DecisionController {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private CommunityRepository communityRepository;
+
     // Create a new decision
     @PostMapping
     public ResponseEntity<?> createDecision(@RequestBody DecisionRequest request) {
@@ -61,12 +64,22 @@ public class DecisionController {
             return ResponseEntity.badRequest().body("Category not found");
         }
 
+        Community community = null;
+
+        if (request.getCommunityId() != null) {
+            community = communityRepository.findById(request.getCommunityId()).orElse(null);
+
+            if (community == null) {
+                return ResponseEntity.badRequest().body("Community not found");
+            }
+        }
+
         Decision decision = new Decision();
 
         decision.setTitle(request.getTitle());
         decision.setDescription(request.getDescription());
         decision.setCreator(creator);
-        decision.setCommunityId(request.getCommunityId());
+        decision.setCommunity(community);
         decision.setCategory(category);
 
         if (request.getVisibility() != null) {
@@ -131,12 +144,23 @@ public class DecisionController {
         }
 
         if (request.getCommunityId() != null) {
-            decision.setCommunityId(request.getCommunityId());
+
+            Community community = communityRepository
+                    .findById(request.getCommunityId())
+                    .orElse(null);
+
+            if (community == null) {
+                return ResponseEntity.badRequest().body("Community not found");
+            }
+
+            decision.setCommunity(community);
         }
 
         if (request.getCategoryId() != null) {
 
-            Category category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+            Category category = categoryRepository
+                    .findById(request.getCategoryId())
+                    .orElse(null);
 
             if (category == null) {
                 return ResponseEntity.badRequest().body("Category not found");

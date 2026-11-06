@@ -3,6 +3,9 @@ package com.infosys.backend;
 
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -31,8 +34,9 @@ public class Decision {
     @JoinColumn(name = "creator_id", nullable = false)
     private User creator;
 
-    @Column(name = "community_id")
-    private Long communityId;
+    @ManyToOne
+    @JoinColumn(name = "community_id")
+    private Community community;
 
     @ManyToOne
     @JoinColumn(name = "category_id")
@@ -85,12 +89,18 @@ public class Decision {
         this.creator = creator;
     }
 
-    public Long getCommunityId() {
-        return communityId;
+    @JsonIgnore
+    public Community getCommunity() {
+        return community;
     }
 
-    public void setCommunityId(Long communityId) {
-        this.communityId = communityId;
+    public void setCommunity(Community community) {
+        this.community = community;
+    }
+
+    @JsonProperty("communityId")
+    public Long getCommunityId() {
+        return community == null ? null : community.getId();
     }
 
     public Category getCategory() {

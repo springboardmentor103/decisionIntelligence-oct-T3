@@ -1,0 +1,80 @@
+
+package com.infosys.backend;
+
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ResultService {
+
+    private final DecisionRepository decisionRepository;
+    private final OptionRepository optionRepository;
+    private final VoteRepository voteRepository;
+
+    public ResultService(
+            DecisionRepository decisionRepository,
+            OptionRepository optionRepository,
+            VoteRepository voteRepository) {
+
+        this.decisionRepository = decisionRepository;
+        this.optionRepository = optionRepository;
+        this.voteRepository = voteRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public DecisionResultDTO getDecisionResults(Long decisionId) {
+
+        Decision decision = decisionRepository.findById(decisionId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Decision not found"
+                ));
+
+        List<Option> decisionOptions =
+                optionRepository.findByDecisionId(decisionId);
+
+        long totalVotes = voteRepository.countByDecision_Id(decisionId);
+
+        List<OptionResultDTO> optionResults = decisionOptions.stream()
+                .map(option -> {
+
+                    long optionVotes =
+                            voteRepository.countByOption_Id(option.getId());
+
+                    double percentage = totalVotes == 0
+                            ? 0.0
+                            : Math.round((optionVotes * 10000.0) / totalVotes) / 100.0;
+
+                    return new OptionResultDTO(
+                            option.getId(),
+                            option.getOptionText(),
+                            optionVotes,
+                            percentage
+                    );
+                })
+                .toList();
+
+        String communityName = decision.getCommunity() == null
+                ? null
+                : decision.getCommunity().getName();
+
+        String categoryName = decision.getCategory() == null
+                ? null
+                : decision.getCategory().getName();
+
+        return new DecisionResultDTO(
+                decision.getId(),
+                decision.getTitle(),
+                decision.getDescription(),
+                decision.getStatus(),
+                communityName,
+                categoryName,
+                totalVotes,
+                optionResults
+        );
+    }
+}
