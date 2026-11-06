@@ -63,4 +63,8 @@ private Decision decision;
     public void setVoteCount(Integer voteCount) {
         this.voteCount = voteCount;
     }
+
+    public void incrementVoteCount() {
+        this.voteCount = (voteCount == null ? 0 : voteCount) + 1;
+    }
 }

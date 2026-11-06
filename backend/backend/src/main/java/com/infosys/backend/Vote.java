@@ -21,8 +21,8 @@ import jakarta.persistence.UniqueConstraint;
     name = "votes",
     uniqueConstraints = {
         @UniqueConstraint(
-            name = "uk_decision_user",
-            columnNames = {"decision_id", "user_id"}
+            name = "uk_votes_decision_user_option",
+            columnNames = {"decision_id", "user_id", "option_id"}
         )
     }
 )

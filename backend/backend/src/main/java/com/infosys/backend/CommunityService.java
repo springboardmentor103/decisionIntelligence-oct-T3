@@ -29,19 +29,22 @@ public class CommunityService {
     private final OptionRepository optionRepository;
     private final UserRepository userRepository;
     private final VoteRepository voteRepository;
+    private final VoteService voteService;
 
     public CommunityService(
             CommunityRepository communityRepository,
             DecisionRepository decisionRepository,
             OptionRepository optionRepository,
             UserRepository userRepository,
-            VoteRepository voteRepository) {
+            VoteRepository voteRepository,
+            VoteService voteService) {
 
         this.communityRepository = communityRepository;
         this.decisionRepository = decisionRepository;
         this.optionRepository = optionRepository;
         this.userRepository = userRepository;
         this.voteRepository = voteRepository;
+        this.voteService = voteService;
     }
 
     @Transactional(readOnly = true)
@@ -120,19 +123,12 @@ public class CommunityService {
     @Transactional
     public void castVote(Long decisionId, Long optionId) {
 
-        System.out.println("\n========== VOTE DEBUG START ==========");
-
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
-
-        System.out.println("VOTE DEBUG - Authentication object: "
-                + authentication);
 
         if (authentication == null
                 || !authentication.isAuthenticated()
                 || "anonymousUser".equals(authentication.getPrincipal())) {
-
-            System.out.println("VOTE DEBUG - Authentication failed");
 
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
@@ -142,104 +138,13 @@ public class CommunityService {
 
         String email = authentication.getName();
 
-        System.out.println("VOTE DEBUG - Authenticated email: " + email);
-        System.out.println("VOTE DEBUG - Principal: "
-                + authentication.getPrincipal());
-        System.out.println("VOTE DEBUG - Decision ID: " + decisionId);
-        System.out.println("VOTE DEBUG - Option ID: " + optionId);
-
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "Authenticated user not found"
                 ));
 
-        System.out.println("VOTE DEBUG - Database user ID: " + user.getId());
-        System.out.println("VOTE DEBUG - Database user email: "
-                + user.getEmail());
-
-        Decision decision = decisionRepository.findById(decisionId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Decision not found"
-                ));
-
-        if (decision.getStatus() == null
-                || !decision.getStatus().equalsIgnoreCase("ACTIVE")) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Voting is closed for this decision"
-            );
-        }
-
-        if (decision.getDeadline() != null
-                && LocalDateTime.now().isAfter(decision.getDeadline())) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Voting deadline has passed"
-            );
-        }
-
-        Option option = optionRepository.findById(optionId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Option not found"
-                ));
-
-        if (!option.getDecision().getId().equals(decision.getId())) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Selected option does not belong to this decision"
-            );
-        }
-
-        System.out.println("VOTE DEBUG - Checking duplicate vote...");
-        System.out.println("VOTE DEBUG - Checking decision ID: "
-                + decisionId);
-        System.out.println("VOTE DEBUG - Checking user ID: "
-                + user.getId());
-
-        boolean alreadyVoted =
-                voteRepository.existsByDecision_IdAndUser_Id(
-                        decisionId,
-                        user.getId()
-                );
-
-        System.out.println("VOTE DEBUG - Already voted: "
-                + alreadyVoted);
-
-        if (alreadyVoted) {
-
-            System.out.println(
-                    "VOTE DEBUG - Duplicate vote detected"
-            );
-
-            System.out.println("========== VOTE DEBUG END ==========\n");
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "You have already voted on this decision"
-            );
-        }
-
-        Vote vote = new Vote(decision, option, user);
-        voteRepository.save(vote);
-
-        Integer currentVoteCount = option.getVoteCount();
-
-        option.setVoteCount(
-                currentVoteCount == null
-                        ? 1
-                        : currentVoteCount + 1
-        );
-
-        optionRepository.save(option);
-
-        System.out.println("VOTE DEBUG - Vote saved successfully");
-        System.out.println("========== VOTE DEBUG END ==========\n");
+        voteService.castVote(user.getId(), decisionId, List.of(optionId));
     }
 
     private CommunityDTO mapToCommunityDTO(Community community) {
