@@ -93,6 +93,16 @@ public class DecisionController {
             decision.setVisibility(visibility);
         }
 
+        String choiceType = request.getChoiceType();
+        if (choiceType == null || choiceType.isBlank()) {
+            choiceType = "SINGLE";
+        }
+        String choiceTypeUpper = choiceType.toUpperCase();
+        if (!"SINGLE".equals(choiceTypeUpper) && !"MULTIPLE".equals(choiceTypeUpper)) {
+            return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
+        }
+        decision.setChoiceType(choiceTypeUpper);
+
         decision.setDeadline(request.getDeadline());
 
         Decision savedDecision = decisionRepository.save(decision);
@@ -182,6 +192,14 @@ public class DecisionController {
 
         if (request.getDeadline() != null) {
             decision.setDeadline(request.getDeadline());
+        }
+
+        if (request.getChoiceType() != null && !request.getChoiceType().isBlank()) {
+            String choiceTypeUpper = request.getChoiceType().toUpperCase();
+            if (!"SINGLE".equals(choiceTypeUpper) && !"MULTIPLE".equals(choiceTypeUpper)) {
+                return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
+            }
+            decision.setChoiceType(choiceTypeUpper);
         }
 
         Decision updatedDecision = decisionRepository.save(decision);

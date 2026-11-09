@@ -50,6 +50,9 @@ public class Decision {
     @Column(length = 20)
     private String status = "ACTIVE";
 
+    @Column(name = "choice_type", length = 20)
+    private String choiceType = "SINGLE";
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
@@ -133,6 +136,14 @@ public class Decision {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getChoiceType() {
+        return choiceType;
+    }
+
+    public void setChoiceType(String choiceType) {
+        this.choiceType = choiceType;
     }
 
     public LocalDateTime getCreatedAt() {
