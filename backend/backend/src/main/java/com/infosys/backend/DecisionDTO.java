@@ -1,4 +1,4 @@
-package com.infosys.backend.dto;
+package com.infosys.backend;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
