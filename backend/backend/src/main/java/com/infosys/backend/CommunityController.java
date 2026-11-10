@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.util.List;
@@ -56,5 +55,19 @@ public class CommunityController {
         return ResponseEntity.ok(
                 communityService.getCommunityById(id)
         );
+    }
+
+    // GET /api/communities/{id}/decisions
+    @GetMapping("/communities/{id}/decisions")
+    public ResponseEntity<List<DecisionDTO>> getCommunityDecisions(@PathVariable Long id) {
+        return ResponseEntity.ok(communityService.getDecisionsForCommunity(id));
+    }
+
+    // GET /api/decisions/public
+    @GetMapping("/decisions/public")
+    public ResponseEntity<List<DecisionDTO>> getPublicDecisions(
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(communityService.getPublicDecisions(category, search));
     }
 }

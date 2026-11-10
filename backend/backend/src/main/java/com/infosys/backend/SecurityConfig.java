@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.util.List;
@@ -57,10 +56,14 @@ public class SecurityConfig {
                 // Allow internal error dispatches.
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 
-                // Public authentication and H2 console endpoints.
+                // Public browsing, auth, and H2 console endpoints.
                 .requestMatchers(
                     "/api/auth/**",
-                    "/h2-console/**"
+                    "/h2-console/**",
+                    "/api/categories/**",
+                    "/api/communities/**",
+                    "/api/decisions/public/**",
+                    "/api/decisions/*/results"
                 ).permitAll()
 
                 // All remaining API endpoints require authentication.
@@ -95,7 +98,9 @@ public class SecurityConfig {
             List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
         );
 
-        config.setAllowedHeaders(List.of("*"));
+        config.setAllowedHeaders(
+            List.of("Authorization", "Content-Type", "Accept")
+        );
 
         config.setAllowCredentials(true);
 

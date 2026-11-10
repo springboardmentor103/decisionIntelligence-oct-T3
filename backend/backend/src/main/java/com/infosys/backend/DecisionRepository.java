@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.util.List;
@@ -15,6 +14,15 @@ import org.springframework.stereotype.Repository;
 public interface DecisionRepository extends JpaRepository<Decision, Long> {
 
     List<Decision> findByCreatorId(Long creatorId);
+
+    List<Decision> findByCommunity_IdAndVisibilityIgnoreCaseOrderByCreatedAtDesc(
+            Long communityId,
+            String visibility
+    );
+
+    List<Decision> findByVisibilityIgnoreCaseOrderByCreatedAtDesc(
+            String visibility
+    );
 
     long countByCommunity_IdAndVisibilityIgnoreCase(
             Long communityId,

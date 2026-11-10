@@ -1,7 +1,7 @@
-
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -120,6 +120,41 @@ public class CommunityService {
         return mapToCommunityDTO(community);
     }
 
+    @Transactional(readOnly = true)
+    public List<DecisionDTO> getDecisionsForCommunity(Long communityId) {
+        List<Decision> decisions = decisionRepository
+                .findByCommunity_IdAndVisibilityIgnoreCaseOrderByCreatedAtDesc(communityId, "PUBLIC");
+        return decisions.stream().map(this::mapToDecisionDTO).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DecisionDTO> getPublicDecisions(String category, String search) {
+        List<Decision> decisions = decisionRepository
+                .findByVisibilityIgnoreCaseOrderByCreatedAtDesc("PUBLIC");
+
+        return decisions.stream()
+                .filter(d -> {
+                    if (category != null && !category.equalsIgnoreCase("all") && !category.trim().isEmpty()) {
+                        String catName = d.getCategory() != null ? d.getCategory().getName()
+                                : (d.getCommunity() != null ? d.getCommunity().getCategory() : null);
+                        if (catName == null || !catName.equalsIgnoreCase(category.trim())) {
+                            return false;
+                        }
+                    }
+                    if (search != null && !search.trim().isEmpty()) {
+                        String s = search.trim().toLowerCase();
+                        boolean titleMatch = d.getTitle() != null && d.getTitle().toLowerCase().contains(s);
+                        boolean descMatch = d.getDescription() != null && d.getDescription().toLowerCase().contains(s);
+                        if (!titleMatch && !descMatch) {
+                            return false;
+                        }
+                    }
+                    return true;
+                })
+                .map(this::mapToDecisionDTO)
+                .toList();
+    }
+
     @Transactional
     public void castVote(Long decisionId, Long optionId) {
 
@@ -166,5 +201,36 @@ public class CommunityService {
                 community.getTags(),
                 decisionCount
         );
+    }
+
+    private DecisionDTO mapToDecisionDTO(Decision d) {
+        DecisionDTO dto = new DecisionDTO();
+        dto.setId(d.getId());
+        dto.setTitle(d.getTitle());
+        dto.setDescription(d.getDescription());
+        dto.setStatus(d.getStatus());
+        dto.setIsPublic("PUBLIC".equalsIgnoreCase(d.getVisibility()));
+        dto.setDeadline(d.getDeadline());
+        dto.setCreatedAt(d.getCreatedAt());
+
+        if (d.getCommunity() != null) {
+            dto.setCommunityId(d.getCommunity().getId());
+            dto.setCommunityName(d.getCommunity().getName());
+            dto.setCategory(d.getCommunity().getCategory());
+        }
+        if (d.getCategory() != null) {
+            dto.setCategory(d.getCategory().getName());
+        }
+
+        List<Option> opts = optionRepository.findByDecisionId(d.getId());
+        long total = voteRepository.countDistinctVotersByDecision_Id(d.getId());
+        List<DecisionDTO.OptionItemDTO> optDTOs = new ArrayList<>();
+        for (Option opt : opts) {
+            long count = voteRepository.countByOption_Id(opt.getId());
+            optDTOs.add(new DecisionDTO.OptionItemDTO(opt.getId(), opt.getOptionText(), (int) count));
+        }
+        dto.setTotalVotes(total);
+        dto.setOptions(optDTOs);
+        return dto;
     }
 }
