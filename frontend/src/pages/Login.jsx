@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { loginUser } from '../services/api';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -26,32 +27,28 @@ const Login = () => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
 
     try {
-      const response = await fetch('http://localhost:8081/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-        }),
+      const { data } = await loginUser({
+        email: formData.email,
+        password: formData.password,
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        localStorage.setItem('token', data.token || 'demo-token');
-        localStorage.setItem('user', JSON.stringify(data.user || { email: formData.email }));
-        navigate('/dashboard');
-      } else {
-        throw new Error('Backend authentication pending');
+      if (!data.token || !data.user?.name || !data.user?.email) {
+        throw new Error('The server returned an incomplete login response.');
       }
-    } catch (err) {
-      console.warn('Demo session activated:', err.message);
-      localStorage.setItem('token', 'demo-jwt-token-active');
-      localStorage.setItem('user', JSON.stringify({ email: formData.email, name: 'Alex Morgan' }));
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('user', JSON.stringify(data.user));
       navigate('/dashboard');
+    } catch (err) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          'Unable to sign in. Check your credentials and try again.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -107,73 +104,33 @@ const Login = () => {
         </button>
       </header>
 
-      {/* Main Content */}
-      <main className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center z-20 my-auto py-8">
-        {/* Left Side Tagline */}
-        <div className="space-y-5 max-w-lg">
-          <div className="inline-block text-[11px] uppercase tracking-widest text-amber-400 font-extrabold drop-shadow">
-            Clarity at every turn
-          </div>
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.15] text-white drop-shadow-lg">
-            Make better <br />
-            decisions, <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500">
-              together.
-            </span>
-          </h1>
-          <p className="text-sm md:text-base leading-relaxed text-gray-200/90 drop-shadow">
-            A secure, focused space for communities to discuss, evaluate, and decide with confidence.
-          </p>
-
-          <div className="flex flex-wrap gap-3 pt-3">
-            <span className="inline-flex items-center text-xs px-3.5 py-1.5 rounded-full border border-white/20 bg-black/40 text-gray-100 backdrop-blur-md shadow-sm">
-              🛡️ <span className="ml-1.5 font-medium">Secure access</span>
-            </span>
-            <span className="inline-flex items-center text-xs px-3.5 py-1.5 rounded-full border border-white/20 bg-black/40 text-gray-100 backdrop-blur-md shadow-sm">
-              👥 <span className="ml-1.5 font-medium">Role-aware</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Right Side: Sign-in Card */}
+      {/* Main Content Section */}
+      <main className="flex flex-1 items-center justify-end z-10 w-full max-w-6xl mx-auto">
+        {/* Login Card */}
         <div
-          className={`border rounded-2xl p-8 backdrop-blur-xl shadow-2xl max-w-md w-full mx-auto transition-all duration-300 ${
+          className={`w-full max-w-[360px] rounded-[14px] p-6 border backdrop-blur-xl shadow-2xl transition-colors ${
             isDarkMode
-              ? 'bg-[#0f131c]/95 border-gray-800/80 shadow-black/80'
-              : 'bg-white border-slate-200 shadow-slate-200/80'
+              ? 'bg-[#11151f]/95 border-gray-800/80'
+              : 'bg-white/95 border-slate-200'
           }`}
         >
-          <div className="text-[11px] uppercase tracking-wider text-amber-500 font-extrabold mb-2">
+          <div className="text-[10px] uppercase tracking-widest text-amber-400 font-bold mb-1.5">
             Welcome Back
           </div>
-          <h2
-            className={`text-2xl font-bold mb-1 ${
-              isDarkMode ? 'text-white' : 'text-slate-900'
-            }`}
-          >
-            Sign in to DecisionHub
-          </h2>
-          <p
-            className={`text-xs mb-6 ${
-              isDarkMode ? 'text-gray-400' : 'text-slate-500'
-            }`}
-          >
-            Continue to your decisions and communities.
+          <h2 className="text-2xl font-bold text-white mb-1">Sign in</h2>
+          <p className="text-[11px] text-gray-400 mb-5">
+            Access decisions, polls, and community insights.
           </p>
 
           {error && (
-            <div className="mb-5 p-3 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-xs">
+            <div className="mb-4 p-2.5 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-[11px]">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label
-                className={`block text-xs font-semibold mb-1.5 ${
-                  isDarkMode ? 'text-gray-300' : 'text-slate-700'
-                }`}
-              >
+              <label className="block text-[11px] font-semibold text-gray-300 mb-1.5">
                 Email address
               </label>
               <input
@@ -182,7 +139,7 @@ const Login = () => {
                 required
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="alex.morgan@example.com"
+                placeholder="you@example.com"
                 className={`w-full rounded-lg px-4 py-2.5 text-sm border transition focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
                   isDarkMode
                     ? 'bg-[#080b11] border-gray-800 text-white placeholder-gray-600'
@@ -192,11 +149,7 @@ const Login = () => {
             </div>
 
             <div>
-              <label
-                className={`block text-xs font-semibold mb-1.5 ${
-                  isDarkMode ? 'text-gray-300' : 'text-slate-700'
-                }`}
-              >
+              <label className="block text-[11px] font-semibold text-gray-300 mb-1.5">
                 Password
               </label>
               <div className="relative">
@@ -207,66 +160,83 @@ const Login = () => {
                   value={formData.password}
                   onChange={handleChange}
                   placeholder="••••••••••••"
-                  className={`w-full rounded-lg px-4 py-2.5 text-sm border transition focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
-                    isDarkMode
-                      ? 'bg-[#080b11] border-gray-800 text-white placeholder-gray-600'
-                      : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
-                  }`}
+                  className="w-full bg-[#090c13] border border-gray-800 rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/70 focus:ring-1 focus:ring-amber-500/40 transition"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-200 text-xs"
                 >
-                  {showPassword ? '🙈' : '👁️'}
+                  {showPassword ? '🙈' : '👁'}
                 </button>
               </div>
             </div>
 
-            <div className="flex justify-end pt-1">
-              <a href="#forgot" className="text-xs text-amber-500 font-semibold hover:underline">
+            <div className="flex items-center justify-between text-[11px] text-gray-400 pt-0.5">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="accent-amber-400 rounded w-3 h-3"
+                  defaultChecked
+                />
+                Remember me
+              </label>
+              <Link to="/forgot-password" size="sm" className="hover:text-amber-300 transition">
                 Forgot password?
-              </a>
+              </Link>
             </div>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-amber-400 hover:bg-amber-300 text-black font-bold py-3 rounded-lg text-sm mt-2 transition transform active:scale-[0.99] shadow-lg shadow-amber-400/25 disabled:opacity-50"
+              className="w-full bg-amber-400 hover:bg-amber-300 text-black font-bold py-2.5 rounded-lg text-xs transition transform active:scale-[0.99] shadow-lg shadow-amber-400/25 disabled:opacity-50 mt-1"
             >
               {isLoading ? 'Signing in...' : 'Sign in >'}
             </button>
           </form>
 
-          <div className="flex items-center my-5">
-            <div className={`flex-1 border-t ${isDarkMode ? 'border-gray-800' : 'border-slate-200'}`} />
-            <span className={`px-3 text-[11px] ${isDarkMode ? 'text-gray-500' : 'text-slate-400'}`}>or</span>
-            <div className={`flex-1 border-t ${isDarkMode ? 'border-gray-800' : 'border-slate-200'}`} />
-          </div>
-
-          <button
-            type="button"
-            className={`w-full py-2.5 px-4 rounded-lg text-xs font-semibold border flex items-center justify-center gap-2 transition ${
-              isDarkMode
-                ? 'bg-[#080b11] text-gray-300 border-gray-800 hover:bg-[#121622]'
-                : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100 shadow-sm'
-            }`}
-          >
-            <span className="font-bold text-amber-500">G</span> Continue with Google
-          </button>
-
-          <div className={`mt-6 text-center text-xs ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
-            New to DecisionHub?{' '}
-            <Link to="/register" className="text-amber-500 font-semibold hover:underline">
-              Create an account
+          <p className="text-center text-[11px] text-gray-400 mt-5">
+            Don&apos;t have an account?{' '}
+            <Link to="/register" className="text-amber-400 hover:text-amber-300 font-semibold transition">
+              Create account
             </Link>
+          </p>
+
+          {/* Bottom Info Pills */}
+          <div className="grid grid-cols-2 gap-2 mt-5 pt-4 border-t border-gray-800/70 text-[10px]">
+            <div className="bg-[#090c13] border border-gray-800 rounded-lg p-2.5">
+              <div className="flex items-center gap-1.5 font-semibold text-white">
+                <span className="text-amber-400">🔒</span>
+                Secure access
+              </div>
+              <div className="text-gray-500 mt-0.5 leading-tight">
+                JWT-powered sessions
+              </div>
+            </div>
+            <div className="bg-[#090c13] border border-gray-800 rounded-lg p-2.5">
+              <div className="flex items-center gap-1.5 font-semibold text-white">
+                <span className="text-amber-400">👥</span>
+                Community trust
+              </div>
+              <div className="text-gray-500 mt-0.5 leading-tight">
+                Votes, polls, decisions
+              </div>
+            </div>
           </div>
         </div>
       </main>
 
       {/* Footer */}
-      <footer className="text-xs text-gray-500 z-20">
-        Built for thoughtful communities
+      <footer className="flex items-center justify-between text-[10px] text-gray-500 z-10 w-full mt-4">
+        <div className="flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          Built for thoughtful communities
+        </div>
+        <div className="flex items-center gap-4">
+          <span>Privacy</span>
+          <span>Terms</span>
+          <span>Support</span>
+        </div>
       </footer>
     </div>
   );

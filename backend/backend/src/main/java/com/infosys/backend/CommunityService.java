@@ -26,14 +26,14 @@ public class CommunityService {
 
     private final CommunityRepository communityRepository;
     private final DecisionRepository decisionRepository;
-    private final OptionRepository optionRepository;
+    private final DecisionOptionRepository optionRepository;
     private final UserRepository userRepository;
     private final VoteRepository voteRepository;
 
     public CommunityService(
             CommunityRepository communityRepository,
             DecisionRepository decisionRepository,
-            OptionRepository optionRepository,
+            DecisionOptionRepository optionRepository,
             UserRepository userRepository,
             VoteRepository voteRepository) {
 
@@ -164,8 +164,7 @@ public class CommunityService {
                         "Decision not found"
                 ));
 
-        if (decision.getStatus() == null
-                || !decision.getStatus().equalsIgnoreCase("ACTIVE")) {
+        if (decision.getStatus() != DecisionStatus.ACTIVE) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -182,7 +181,7 @@ public class CommunityService {
             );
         }
 
-        Option option = optionRepository.findById(optionId)
+        DecisionOption option = optionRepository.findById(optionId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Option not found"
@@ -225,7 +224,7 @@ public class CommunityService {
             );
         }
 
-        Vote vote = new Vote(decision, option, user);
+        Vote vote = new Vote(user, decision, option);
         voteRepository.save(vote);
 
         Integer currentVoteCount = option.getVoteCount();

@@ -4,6 +4,11 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import CreateDecision from './pages/CreateDecision';
 import Communities from './pages/Communities';
+import Poll from './pages/Poll';
+
+const RequireAuth = ({ children }) => (
+  localStorage.getItem('token') ? children : <Navigate to="/login" replace />
+);
 
 function App() {
   return (
@@ -11,15 +16,14 @@ function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        
+        <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
         {/* Milestone 2: Decision Creation Page */}
-        <Route path="/create-decision" element={<CreateDecision />} />
+        <Route path="/create-decision" element={<RequireAuth><CreateDecision /></RequireAuth>} />
 
         {/* Milestone 2: Surya's Community Browsing */}
-        <Route path="/communities" element={<Communities />} />
+        <Route path="/communities" element={<RequireAuth><Communities /></RequireAuth>} />
 
-        {/* Fallback & Redirects */}
+        <Route path="/polls/:id" element={<RequireAuth><Poll /></RequireAuth>} />
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

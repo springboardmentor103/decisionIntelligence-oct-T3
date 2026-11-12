@@ -2,6 +2,7 @@
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class DecisionRequest {
 
@@ -10,8 +11,11 @@ public class DecisionRequest {
     private Long creatorId;
     private Long communityId;
     private Long categoryId;
+    private String category;
     private String visibility;
     private LocalDateTime deadline;
+    private List<OptionRequest> options;
+    private String status;
 
     public String getTitle() {
         return title;
@@ -53,6 +57,14 @@ public class DecisionRequest {
         this.categoryId = categoryId;
     }
 
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
     public String getVisibility() {
         return visibility;
     }
@@ -67,5 +79,21 @@ public class DecisionRequest {
 
     public void setDeadline(LocalDateTime deadline) {
         this.deadline = deadline;
+    }
+
+    public List<OptionRequest> getOptions() {
+        return options;
+    }
+
+    public void setOptions(List<OptionRequest> options) {
+        this.options = options;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
     }
 }

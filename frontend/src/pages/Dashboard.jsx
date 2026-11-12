@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import decisionService from '../services/decisionService';
+import { getPolls } from '../services/api';
 const Dashboard = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('all');
@@ -9,17 +10,19 @@ const Dashboard = () => {
   const [sortBy, setSortBy] = useState('newest');
   const [toastMessage, setToastMessage] = useState('');
   const [decisions, setDecisions] = useState([]);
+  const [decisionsError, setDecisionsError] = useState('');
 
-  // Local storage user load
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-  const userName = storedUser.name || 'Alex Morgan';
+  const userName = storedUser.name || storedUser.email || 'User';
   const userInitials =
     userName
+      .trim()
       .split(' ')
+      .filter(Boolean)
       .map((n) => n[0])
       .join('')
       .substring(0, 2)
-      .toUpperCase() || 'AM';
+      .toUpperCase() || 'U';
 
   // Trigger floating toast notification
   const showToast = (msg) => {
@@ -29,72 +32,135 @@ const Dashboard = () => {
     }, 3000);
   };
 
- useEffect(() => {
+  useEffect(() => {
     const fetchDecisions = async () => {
       try {
-        // Try to fetch logged-in user's decisions from Mohan's backend
-        const userId = storedUser.id || 1;
-        // If user endpoint available, fetch; else fallback to localStorage
-        const saved = JSON.parse(localStorage.getItem('decisions') || '[]');
-        const normalized = saved.map((d) => ({
-          ...d,
-          votes: d.votes || {},
-          userVoted: d.userVoted || null,
-          status: d.status || 'ACTIVE',
-        }));
+        const saved = await decisionService.getDecisions();
+        const normalized = saved.map((decision) => {
+          const options = (decision.options || []).map((option) => (
+            typeof option === 'string'
+              ? { optionText: option, voteCount: 0 }
+              : option
+          ));
+          return {
+            ...decision,
+            category: decision.category?.name || decision.category || 'General',
+            options,
+            votes: Object.fromEntries(
+              options.map((option) => [option.optionText, option.voteCount || 0])
+            ),
+            userVoted: null,
+            status: decision.status || 'ACTIVE',
+          };
+        });
         setDecisions(normalized);
       } catch (err) {
-        console.error('Failed to fetch from backend, using local:', err);
+        if (err.response?.status === 401) {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          navigate('/login', { replace: true });
+          return;
+        }
+        setDecisionsError(
+          err.response?.data?.message ||
+          (typeof err.response?.data === 'string' ? err.response.data : null) ||
+          err.message ||
+          'Unable to load decisions from the server.'
+        );
       }
     };
 
     fetchDecisions();
-  }, []);
+  }, [navigate]);
 
-  // Vote cast handler
+  const [polls, setPolls] = useState([]);
+  const [pollsError, setPollsError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    getPolls()
+      .then(({ data }) => {
+        if (!cancelled) setPolls(Array.isArray(data) ? data : []);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          if (err.response?.status === 401) {
+            navigate('/login');
+            return;
+          }
+          setPollsError(err.response?.data?.message || 'Could not load polls.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate]);
+
   // Vote cast handler
   const handleVote = async (decisionIdx, optionText, optionId) => {
-    const updated = [...decisions];
-    const target = updated[decisionIdx];
+    const target = decisions[decisionIdx];
+    if (!target || target.userVoted || target.status === 'CLOSED') return;
 
-    if (target.userVoted || target.status === 'CLOSED') return;
-
-    // Optimistic UI update
-    target.votes = target.votes || {};
-    target.votes[optionText] = (target.votes[optionText] || 0) + 1;
-    target.userVoted = optionText;
-
-    setDecisions(updated);
-    localStorage.setItem('decisions', JSON.stringify(updated));
-    showToast(`✓ Vote recorded for "${optionText}"`);
-
-    // Backend vote API call (if backend decision ID and option ID exist)
     const backendDecisionId = target.id || target.decisionId;
-    if (backendDecisionId && optionId) {
-      try {
-        await decisionService.castVote(backendDecisionId, optionId);
-      } catch (err) {
-        console.warn('Backend vote sync failed (using local vote):', err.response?.data?.message || err.message);
+    if (!backendDecisionId || !optionId) {
+      showToast('This decision is missing its server ID or option ID.');
+      return;
+    }
+
+    try {
+      await decisionService.castVote(backendDecisionId, optionId);
+      setDecisions((current) => current.map((decision, index) => {
+        if (index !== decisionIdx) return decision;
+        return {
+          ...decision,
+          votes: {
+            ...decision.votes,
+            [optionText]: (decision.votes?.[optionText] || 0) + 1,
+          },
+          userVoted: optionText,
+        };
+      }));
+      showToast(`✓ Vote recorded for "${optionText}"`);
+    } catch (err) {
+      if (err.response?.status === 401) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        navigate('/login', { replace: true });
+        return;
       }
+      showToast(
+        err.response?.data?.message ||
+        (typeof err.response?.data === 'string' ? err.response.data : null) ||
+        err.message ||
+        'Unable to submit your vote.'
+      );
     }
   };
 
-  // Close / reopen decision voting
-  const handleCloseDecision = (index) => {
-    const updated = [...decisions];
-    const newStatus = updated[index].status === 'CLOSED' ? 'ACTIVE' : 'CLOSED';
-    updated[index].status = newStatus;
-    setDecisions(updated);
-    localStorage.setItem('decisions', JSON.stringify(updated));
-    showToast(`Poll status updated to ${newStatus}`);
+  const handleCloseDecision = async (index) => {
+    const decision = decisions[index];
+    const newStatus = decision.status === 'CLOSED' ? 'ACTIVE' : 'CLOSED';
+    try {
+      await decisionService.updateDecision(decision.id, { status: newStatus });
+      setDecisions((current) => current.map((item, itemIndex) => (
+        itemIndex === index ? { ...item, status: newStatus } : item
+      )));
+      showToast(`Poll status updated to ${newStatus}`);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Unable to update this decision.');
+    }
   };
 
-  // Delete decision
-  const handleDeleteDecision = (index) => {
-    const updated = decisions.filter((_, i) => i !== index);
-    setDecisions(updated);
-    localStorage.setItem('decisions', JSON.stringify(updated));
-    showToast('Decision board deleted');
+  const handleDeleteDecision = async (index) => {
+    const decision = decisions[index];
+    try {
+      await decisionService.deleteDecision(decision.id);
+      setDecisions((current) => current.filter((item) => item.id !== decision.id));
+      showToast('Decision board deleted');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Unable to delete this decision.');
+    }
   };
 
   const [notifications, setNotifications] = useState([
@@ -148,7 +214,7 @@ const Dashboard = () => {
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const categories = ['All', 'General', 'Tech & Architecture', 'Product Strategy', 'Team / Operations'];
+  const categories = ['All', 'Career', 'Education', 'Technology', 'Travel', 'Finance', 'Lifestyle'];
 
   // Filter & Search Logic
   const filteredAndSortedDecisions = decisions
@@ -243,6 +309,11 @@ const Dashboard = () => {
 
       {/* Main Container */}
       <main className="max-w-6xl mx-auto px-6 py-8 space-y-10">
+        {decisionsError && (
+          <div className="p-3 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-sm">
+            {decisionsError}
+          </div>
+        )}
         
         {/* Section 1: Decision Boards */}
         <div>
@@ -384,14 +455,14 @@ const Dashboard = () => {
                       <div className="space-y-2 mb-4">
                         {item.options &&
                           item.options.map((opt, oIdx) => {
-                            const optVotes = item.votes?.[opt] || 0;
+                            const optVotes = item.votes?.[opt.optionText] || 0;
                             const percentage = totalVotes > 0 ? Math.round((optVotes / totalVotes) * 100) : 0;
-                            const isChosen = item.userVoted === opt;
+                            const isChosen = item.userVoted === opt.optionText;
 
                             return (
                               <button
-                                key={oIdx}
-                                onClick={() => handleVote(item.originalIndex, opt)}
+                                key={opt.id || oIdx}
+                                onClick={() => handleVote(item.originalIndex, opt.optionText, opt.id)}
                                 disabled={Boolean(item.userVoted) || isClosed}
                                 className={`w-full text-left relative overflow-hidden rounded-xl border p-2.5 text-xs transition ${
                                   isChosen
@@ -408,7 +479,7 @@ const Dashboard = () => {
 
                                 <div className="relative flex items-center justify-between z-10">
                                   <span className={`font-medium truncate ${isChosen ? 'text-amber-400 font-bold' : 'text-gray-300'}`}>
-                                    {isChosen ? `✓ ${opt}` : opt}
+                                    {isChosen ? `✓ ${opt.optionText}` : opt.optionText}
                                   </span>
                                   <span className="text-[11px] font-bold text-gray-400 ml-2">
                                     {percentage}%
@@ -433,6 +504,44 @@ const Dashboard = () => {
             </div>
           )}
         </div>
+
+        <section className="bg-[#13171e] border border-gray-800/80 rounded-2xl overflow-hidden shadow-xl">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-800/60">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400">
+              Open polls
+            </h2>
+            <span className="text-xs text-gray-500">{polls.length} available</span>
+          </div>
+          {pollsError && (
+            <div className="px-6 py-3 text-xs text-red-400 border-b border-gray-800/60">
+              {pollsError}
+            </div>
+          )}
+          {!pollsError && polls.length === 0 && (
+            <div className="px-6 py-5 text-sm text-gray-500">No polls available.</div>
+          )}
+          <div className="divide-y divide-gray-800/50">
+            {polls.map((poll) => (
+              <Link
+                key={poll.id}
+                to={`/polls/${poll.id}`}
+                className="flex items-center justify-between px-6 py-4 hover:bg-gray-800/20 transition group"
+              >
+                <div>
+                  <div className="text-[10px] uppercase tracking-wider font-bold text-amber-400">
+                    {poll.choiceType === 'MULTIPLE' ? 'Multiple choice' : 'Single choice'}
+                    {poll.hasVoted ? ' • Voted' : ''}
+                  </div>
+                  <div className="text-sm font-semibold text-white mt-1">{poll.title}</div>
+                  {poll.description && (
+                    <div className="text-xs text-gray-400 mt-1">{poll.description}</div>
+                  )}
+                </div>
+                <span className="text-gray-500 group-hover:text-amber-400 transition">›</span>
+              </Link>
+            ))}
+          </div>
+        </section>
 
         {/* Section 2: Notifications */}
         <div>

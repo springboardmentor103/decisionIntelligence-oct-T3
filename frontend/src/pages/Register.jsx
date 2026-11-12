@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { registerUser } from '../services/api';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -34,32 +35,19 @@ const Register = () => {
     setIsLoading(true);
     setError('');
 
-    const payload = {
-      name: formData.name,
-      email: formData.email,
-      password: formData.password,
-    };
-
     try {
-      const response = await fetch('http://localhost:8081/api/auth/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
+      await registerUser({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
       });
-
-      if (response.ok) {
-        navigate('/login');
-      } else {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || 'Registration failed');
-      }
-    } catch (err) {
-      console.warn('Backend server not ready yet. Activating mock flow for demo:', err.message);
-      // Fallback: saves user details locally and routes to Login
-      localStorage.setItem('registered_user', JSON.stringify({ name: formData.name, email: formData.email }));
       navigate('/login');
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          err.message ||
+          'Registration failed. Please try again.'
+      );
     } finally {
       setIsLoading(false);
     }

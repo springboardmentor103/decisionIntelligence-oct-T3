@@ -12,12 +12,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class ResultService {
 
     private final DecisionRepository decisionRepository;
-    private final OptionRepository optionRepository;
+    private final DecisionOptionRepository optionRepository;
     private final VoteRepository voteRepository;
 
     public ResultService(
             DecisionRepository decisionRepository,
-            OptionRepository optionRepository,
+            DecisionOptionRepository optionRepository,
             VoteRepository voteRepository) {
 
         this.decisionRepository = decisionRepository;
@@ -34,8 +34,8 @@ public class ResultService {
                         "Decision not found"
                 ));
 
-        List<Option> decisionOptions =
-                optionRepository.findByDecisionId(decisionId);
+        List<DecisionOption> decisionOptions =
+                optionRepository.findByDecisionIdOrderByIdAsc(decisionId);
 
         long totalVotes = voteRepository.countByDecision_Id(decisionId);
 
@@ -70,7 +70,7 @@ public class ResultService {
                 decision.getId(),
                 decision.getTitle(),
                 decision.getDescription(),
-                decision.getStatus(),
+                decision.getStatus().name(),
                 communityName,
                 categoryName,
                 totalVotes,

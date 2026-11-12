@@ -1,114 +1,105 @@
-import axios from 'axios';
+import API from './api';
 
-const API_BASE_URL = 'http://localhost:8080/api';
-
-// Helper to attach JWT Bearer token if available
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token') || localStorage.getItem('jwt');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  const token = localStorage.getItem('token');
+  if (!token) {
+    throw new Error('You must be signed in to access decisions.');
+  }
+  return { Authorization: `Bearer ${token}` };
 };
 
 const decisionService = {
-  // 1. Create a new decision
   createDecision: async (decisionData) => {
     const payload = {
       title: decisionData.title,
       description: decisionData.description,
-      creatorId: decisionData.creatorId || 1, // fallback user ID if not logged in
       communityId: decisionData.communityId || null,
-      categoryId: decisionData.categoryId || 1,
+      category: decisionData.category,
       visibility: decisionData.visibility || 'PUBLIC',
-      deadline: decisionData.deadline // Format: "YYYY-MM-DDTHH:mm:ss"
+      deadline: decisionData.deadline,
+      options: (decisionData.options || []).map((option) => ({
+        optionText: option.optionText || option.text,
+      })),
     };
 
-    const response = await axios.post(`${API_BASE_URL}/decisions`, payload, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders()
-      }
+    const response = await API.post('/decisions', payload, {
+      headers: getAuthHeaders(),
     });
     return response.data;
   },
 
-  // 2. Add options to a created decision (Two-step flow as per Mohan's backend)
   addOption: async (decisionId, optionText) => {
     const payload = {
       optionText: optionText,
       decisionId: decisionId
     };
 
-    const response = await axios.post(`${API_BASE_URL}/options`, payload, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders()
-      }
+    const response = await API.post('/options', payload, {
+      headers: getAuthHeaders(),
     });
     return response.data;
   },
 
-  // 3. Batch helper: Create Decision + Add all options sequentially
   createDecisionWithOptions: async (decisionData, optionsList) => {
-    // Step A: Create Decision
-    const createdDecision = await decisionService.createDecision(decisionData);
-    const decisionId = createdDecision.id || createdDecision.decisionId;
-
-    // Step B: Loop and post options
-    const createdOptions = [];
-    for (const text of optionsList) {
-      if (text && text.trim()) {
-        const opt = await decisionService.addOption(decisionId, text.trim());
-        createdOptions.push(opt);
-      }
-    }
-
-    return {
-      decision: createdDecision,
-      options: createdOptions
-    };
+    return decisionService.createDecision({
+      ...decisionData,
+      options: optionsList.map((text) => ({ optionText: text.trim() })),
+    });
   },
 
-  // 4. Get a single decision by ID
+  getDecisions: async () => {
+    const response = await API.get('/decisions', {
+      headers: getAuthHeaders(),
+    });
+    return response.data;
+  },
+
   getDecisionById: async (id) => {
-    const response = await axios.get(`${API_BASE_URL}/decisions/${id}`, {
-      headers: getAuthHeaders()
+    const response = await API.get(`/decisions/${id}`, {
+      headers: getAuthHeaders(),
     });
     return response.data;
   },
 
-  // 5. Get options for a specific decision
+  updateDecision: async (id, decisionData) => {
+    const response = await API.put(`/decisions/${id}`, decisionData, {
+      headers: getAuthHeaders(),
+    });
+    return response.data;
+  },
+
+  deleteDecision: async (id) => {
+    const response = await API.delete(`/decisions/${id}`, {
+      headers: getAuthHeaders(),
+    });
+    return response.data;
+  },
+
   getOptionsByDecision: async (decisionId) => {
-    const response = await axios.get(`${API_BASE_URL}/options/decision/${decisionId}`, {
-      headers: getAuthHeaders()
+    const response = await API.get(`/options/decision/${decisionId}`, {
+      headers: getAuthHeaders(),
     });
     return response.data;
   },
 
-  // 6. Cast Vote (Requires JWT Bearer Token)
   castVote: async (decisionId, optionId) => {
-    const response = await axios.post(
-      `${API_BASE_URL}/decisions/${decisionId}/vote`,
-      { optionId: optionId },
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          ...getAuthHeaders()
-        }
-      }
-    );
-    return response.data;
-  },
-
-  // 7. Get Voting Results
-  getResults: async (decisionId) => {
-    const response = await axios.get(`${API_BASE_URL}/decisions/${decisionId}/results`, {
-      headers: getAuthHeaders()
+    const response = await API.post(`/decisions/${decisionId}/vote`, { optionId }, {
+      headers: getAuthHeaders(),
     });
     return response.data;
   },
 
-  // 8. Fetch predefined categories
+  getResults: async (decisionId) => {
+    const response = await API.get(`/decisions/${decisionId}/results`, {
+      headers: getAuthHeaders(),
+    });
+    return response.data;
+  },
+
   getCategories: async () => {
-    const response = await axios.get(`${API_BASE_URL}/categories`);
+    const response = await API.get('/categories', {
+      headers: getAuthHeaders(),
+    });
     return response.data;
   }
 };

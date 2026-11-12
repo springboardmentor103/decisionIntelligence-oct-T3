@@ -1,10 +1,14 @@
 
 package com.infosys.backend;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,32 +40,54 @@ public class DecisionController {
     @Autowired
     private CommunityRepository communityRepository;
 
-    // Create a new decision
+    @Autowired
+    private DecisionOptionRepository optionRepository;
+
+    @GetMapping
+    public ResponseEntity<List<DecisionResponse>> getDecisions() {
+        List<DecisionResponse> decisions = decisionRepository.findAll().stream()
+                .map(decision -> DecisionResponse.from(
+                        decision,
+                        optionRepository.findByDecisionIdOrderByIdAsc(decision.getId())))
+                .toList();
+        return ResponseEntity.ok(decisions);
+    }
+
     @PostMapping
-    public ResponseEntity<?> createDecision(@RequestBody DecisionRequest request) {
+    @Transactional
+    public ResponseEntity<?> createDecision(
+            @RequestBody DecisionRequest request,
+            @AuthenticationPrincipal UserDetails authenticatedUser) {
 
         if (request.getTitle() == null || request.getTitle().isBlank()) {
             return ResponseEntity.badRequest().body("Decision title is required");
         }
 
-        if (request.getCreatorId() == null) {
-            return ResponseEntity.badRequest().body("Creator ID is required");
+        if (request.getOptions() == null || request.getOptions().size() < 2
+                || request.getOptions().stream().anyMatch(option ->
+                        option == null || option.getOptionText() == null
+                                || option.getOptionText().isBlank())) {
+            return ResponseEntity.badRequest()
+                    .body("At least two non-empty options are required");
         }
 
-        if (request.getCategoryId() == null) {
-            return ResponseEntity.badRequest().body("Category ID is required");
+        if (authenticatedUser == null) {
+            return ResponseEntity.status(401).body("Authentication is required");
         }
 
-        User creator = userRepository.findById(request.getCreatorId()).orElse(null);
-
+        User creator = userRepository.findByEmail(authenticatedUser.getUsername()).orElse(null);
         if (creator == null) {
-            return ResponseEntity.badRequest().body("User not found");
+            return ResponseEntity.status(401).body("Authenticated user was not found");
         }
 
-        Category category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+        Category category = request.getCategoryId() != null
+                ? categoryRepository.findById(request.getCategoryId()).orElse(null)
+                : request.getCategory() == null
+                        ? null
+                        : categoryRepository.findByNameIgnoreCase(request.getCategory()).orElse(null);
 
         if (category == null) {
-            return ResponseEntity.badRequest().body("Category not found");
+            return ResponseEntity.badRequest().body("A valid category is required");
         }
 
         Community community = null;
@@ -96,30 +122,36 @@ public class DecisionController {
         decision.setDeadline(request.getDeadline());
 
         Decision savedDecision = decisionRepository.save(decision);
+        List<DecisionOption> options = new ArrayList<>();
+        for (OptionRequest optionRequest : request.getOptions()) {
+            options.add(new DecisionOption(savedDecision, optionRequest.getOptionText().trim()));
+        }
+        List<DecisionOption> savedOptions = optionRepository.saveAll(options);
 
-        return ResponseEntity.ok(savedDecision);
+        return ResponseEntity.ok(DecisionResponse.from(savedDecision, savedOptions));
     }
 
-    // Get decision by ID
     @GetMapping("/{id}")
-    public ResponseEntity<?> getDecision(@PathVariable Long id) {
-
+    public ResponseEntity<DecisionResponse> getDecision(@PathVariable Long id) {
         return decisionRepository.findById(id)
-                .map(ResponseEntity::ok)
+                .map(decision -> ResponseEntity.ok(DecisionResponse.from(
+                        decision,
+                        optionRepository.findByDecisionIdOrderByIdAsc(decision.getId()))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    // Get all decisions created by a user
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<Decision>> getUserDecisions(@PathVariable Long userId) {
-
-        List<Decision> decisions = decisionRepository.findByCreatorId(userId);
-
+    public ResponseEntity<List<DecisionResponse>> getUserDecisions(@PathVariable Long userId) {
+        List<DecisionResponse> decisions = decisionRepository.findByCreatorId(userId).stream()
+                .map(decision -> DecisionResponse.from(
+                        decision,
+                        optionRepository.findByDecisionIdOrderByIdAsc(decision.getId())))
+                .toList();
         return ResponseEntity.ok(decisions);
     }
 
-    // Update an existing decision
     @PutMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> updateDecision(
             @PathVariable Long id,
             @RequestBody DecisionRequest request) {
@@ -184,19 +216,30 @@ public class DecisionController {
             decision.setDeadline(request.getDeadline());
         }
 
-        Decision updatedDecision = decisionRepository.save(decision);
+        if (request.getStatus() != null) {
+            String status = request.getStatus().toUpperCase();
+            if (!status.equals("ACTIVE") && !status.equals("CLOSED")) {
+                return ResponseEntity.badRequest()
+                        .body("Status must be ACTIVE or CLOSED");
+            }
+            decision.setStatus(DecisionStatus.valueOf(status));
+        }
 
-        return ResponseEntity.ok(updatedDecision);
+        Decision updatedDecision = decisionRepository.save(decision);
+        return ResponseEntity.ok(DecisionResponse.from(
+                updatedDecision,
+                optionRepository.findByDecisionIdOrderByIdAsc(updatedDecision.getId())));
     }
 
-    // Delete a decision
     @DeleteMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> deleteDecision(@PathVariable Long id) {
 
         if (!decisionRepository.existsById(id)) {
             return ResponseEntity.notFound().build();
         }
 
+        optionRepository.deleteAll(optionRepository.findByDecisionIdOrderByIdAsc(id));
         decisionRepository.deleteById(id);
 
         return ResponseEntity.ok("Decision deleted successfully");

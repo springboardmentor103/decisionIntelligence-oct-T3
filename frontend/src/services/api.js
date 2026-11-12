@@ -1,14 +1,13 @@
 import axios from 'axios';
 
-// Backend base URL configuration (configured to port 8081)
+// Backend base URL configuration
 const API = axios.create({
-  baseURL: 'http://localhost:8081/api',
+  baseURL: 'http://localhost:8080/api',
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Request interceptor: LocalStorage-la token irundha Bearer header-la automate-ah attach pannum
 API.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -40,12 +39,26 @@ export const fetchPublicDecisions = (category, search) => {
   const params = {};
   if (category && category !== 'All' && category !== 'all') params.category = category;
   if (search) params.search = search;
-  return API.get('/decisions/public', { params });
+  return API.get('/decisions', { params });
 };
+
+export const createDecision = (decisionData) => API.post('/decisions', decisionData);
 
 export const fetchDecisionResults = (decisionId) => API.get(`/decisions/${decisionId}/results`);
 
 export const castVote = (decisionId, optionId, userEmail) =>
   API.post(`/decisions/${decisionId}/vote`, { optionId, userEmail });
+
+// Poll / voting API Calls
+export const getPolls = () => API.get('/polls');
+export const getPoll = (id) => API.get(`/polls/${id}`);
+export const submitVote = (pollId, optionIds) =>
+  API.post(`/polls/${pollId}/votes`, { optionIds });
+export const getResults = (pollId) => API.get(`/polls/${pollId}/results`);
+
+export const decisionService = {
+  createDecision: (decisionData) => API.post('/decisions', decisionData),
+  getPublicDecisions: fetchPublicDecisions,
+};
 
 export default API;

@@ -5,13 +5,15 @@ const Navbar = () => {
   const location = useLocation();
 
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-  const userName = storedUser.name || 'Alex Morgan';
+  const userName = storedUser.name || storedUser.email || 'User';
   const userInitials = userName
+    .trim()
     .split(' ')
+    .filter(Boolean)
     .map((n) => n[0])
     .join('')
     .substring(0, 2)
-    .toUpperCase() || 'AM';
+    .toUpperCase() || 'U';
 
   const handleLogout = () => {
     localStorage.removeItem('token');
