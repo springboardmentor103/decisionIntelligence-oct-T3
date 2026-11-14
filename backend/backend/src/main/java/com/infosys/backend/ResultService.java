@@ -37,7 +37,7 @@ public class ResultService {
         List<DecisionOption> decisionOptions =
                 optionRepository.findByDecisionIdOrderByIdAsc(decisionId);
 
-        long totalVotes = voteRepository.countByDecision_Id(decisionId);
+        long totalVotes = voteRepository.countDistinctVotersByDecision_Id(decisionId);
 
         List<OptionResultDTO> optionResults = decisionOptions.stream()
                 .map(option -> {

@@ -17,10 +17,18 @@ import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(
+<<<<<<< HEAD
         name = "votes",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_votes_decision_user_option",
                 columnNames = {"decision_id", "user_id", "option_id"}
+=======
+    name = "votes",
+    uniqueConstraints = {
+        @UniqueConstraint(
+            name = "uk_votes_decision_user_option",
+            columnNames = {"decision_id", "user_id", "option_id"}
+>>>>>>> origin/develop
         )
 )
 public class Vote {

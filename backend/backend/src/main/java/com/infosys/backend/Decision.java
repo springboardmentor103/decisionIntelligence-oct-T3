@@ -53,11 +53,18 @@ public class Decision {
     @Column(nullable = false, length = 20)
     private DecisionStatus status = DecisionStatus.ACTIVE;
 
+<<<<<<< HEAD
     @Enumerated(EnumType.STRING)
     @Column(name = "choice_type", nullable = false, length = 20)
     private ChoiceType choiceType = ChoiceType.SINGLE;
 
     @Column(name = "created_at", nullable = false, updatable = false)
+=======
+    @Column(name = "choice_type", length = 20)
+    private String choiceType = "SINGLE";
+
+    @Column(name = "created_at", updatable = false)
+>>>>>>> origin/develop
     private LocalDateTime createdAt;
 
     public Decision() {
@@ -157,11 +164,19 @@ public class Decision {
         this.status = status;
     }
 
+<<<<<<< HEAD
     public ChoiceType getChoiceType() {
         return choiceType;
     }
 
     public void setChoiceType(ChoiceType choiceType) {
+=======
+    public String getChoiceType() {
+        return choiceType;
+    }
+
+    public void setChoiceType(String choiceType) {
+>>>>>>> origin/develop
         this.choiceType = choiceType;
     }
 

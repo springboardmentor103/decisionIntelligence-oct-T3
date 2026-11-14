@@ -44,6 +44,7 @@ public class SecurityConfig {
                 }))
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+<<<<<<< HEAD
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/auth/**", "/h2-console/**").permitAll()
                 .requestMatchers(
@@ -55,6 +56,31 @@ public class SecurityConfig {
                 .anyRequest().authenticated())
             .headers(headers -> headers.frameOptions(frame -> frame.disable()))
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+=======
+
+                // Public browsing, auth, and H2 console endpoints.
+                .requestMatchers(
+                    "/api/auth/**",
+                    "/h2-console/**",
+                    "/api/categories/**",
+                    "/api/communities/**",
+                    "/api/decisions/public/**",
+                    "/api/decisions/*/results"
+                ).permitAll()
+
+                // All remaining API endpoints require authentication.
+                .anyRequest().authenticated()
+            )
+
+            .headers(headers ->
+                headers.frameOptions(frame -> frame.disable())
+            )
+
+            .addFilterBefore(
+                jwtAuthenticationFilter,
+                UsernamePasswordAuthenticationFilter.class
+            );
+>>>>>>> origin/develop
 
         return http.build();
     }
@@ -83,8 +109,33 @@ public class SecurityConfig {
     }
 
     @Bean
+<<<<<<< HEAD
     public AuthenticationManager authenticationManager(
             AuthenticationConfiguration configuration) throws Exception {
         return configuration.getAuthenticationManager();
+=======
+    public CorsConfigurationSource corsConfigurationSource() {
+
+        CorsConfiguration config = new CorsConfiguration();
+
+        config.setAllowedOriginPatterns(List.of("*"));
+
+        config.setAllowedMethods(
+            List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        );
+
+        config.setAllowedHeaders(
+            List.of("Authorization", "Content-Type", "Accept")
+        );
+
+        config.setAllowCredentials(true);
+
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
+
+        source.registerCorsConfiguration("/**", config);
+
+        return source;
+>>>>>>> origin/develop
     }
 }

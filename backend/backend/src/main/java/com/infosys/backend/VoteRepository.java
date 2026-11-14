@@ -13,9 +13,13 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
 
     boolean existsByDecision_IdAndUser_Id(Long decisionId, Long userId);
 
+<<<<<<< HEAD
     boolean existsByDecisionIdAndUserId(Long decisionId, Long userId);
 
     Optional<Vote> findByDecision_IdAndUser_Id(Long decisionId, Long userId);
+=======
+    List<Vote> findByDecision_IdAndUser_Id(Long decisionId, Long userId);
+>>>>>>> origin/develop
 
     List<Vote> findAllByDecision_IdAndUser_IdOrderByIdAsc(Long decisionId, Long userId);
 
@@ -23,6 +27,7 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
 
     long countByOption_Id(Long optionId);
 
+<<<<<<< HEAD
     List<Vote> findByDecisionId(Long decisionId);
 
     @Query("""
@@ -30,6 +35,14 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
             from Vote v
             where v.decision.id = :decisionId and v.option.id = :optionId
             """)
+=======
+    @Query("SELECT COUNT(DISTINCT v.user.id) FROM Vote v WHERE v.decision.id = :decisionId")
+    long countDistinctVotersByDecision_Id(
+            @Param("decisionId") Long decisionId
+    );
+
+    @Query("SELECT COUNT(v) FROM Vote v WHERE v.decision.id = :decisionId AND v.option.id = :optionId")
+>>>>>>> origin/develop
     long countVotesForOption(
             @Param("decisionId") Long decisionId,
             @Param("optionId") Long optionId
