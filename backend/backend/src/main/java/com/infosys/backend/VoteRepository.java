@@ -17,6 +17,8 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
 
     Optional<Vote> findByDecision_IdAndUser_Id(Long decisionId, Long userId);
 
+    List<Vote> findAllByDecision_IdAndUser_IdOrderByIdAsc(Long decisionId, Long userId);
+
     long countByDecision_Id(Long decisionId);
 
     long countByOption_Id(Long optionId);

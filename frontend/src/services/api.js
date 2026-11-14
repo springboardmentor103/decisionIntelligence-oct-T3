@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Backend base URL configuration
 const API = axios.create({
-  baseURL: 'http://localhost:8080/api',
+  baseURL: 'http://localhost:8080',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -20,44 +20,44 @@ API.interceptors.request.use(
 );
 
 // Auth API Calls
-export const registerUser = (userData) => API.post('/auth/register', userData);
-export const loginUser = (credentials) => API.post('/auth/login', credentials);
+export const registerUser = (userData) => API.post('/api/auth/register', userData);
+export const loginUser = (credentials) => API.post('/api/auth/login', credentials);
 
 // Community & Category API Calls (Mohan Dependency Integration)
-export const fetchCategories = () => API.get('/communities/categories');
+export const fetchCategories = () => API.get('/api/communities/categories');
 export const fetchCommunities = (category, search) => {
   const params = {};
   if (category && category !== 'All' && category !== 'all') params.category = category;
   if (search) params.search = search;
-  return API.get('/communities', { params });
+  return API.get('/api/communities', { params });
 };
-export const fetchCommunityById = (id) => API.get(`/communities/${id}`);
-export const fetchCommunityDecisions = (id) => API.get(`/communities/${id}/decisions`);
+export const fetchCommunityById = (id) => API.get(`/api/communities/${id}`);
+export const fetchCommunityDecisions = (id) => API.get(`/api/communities/${id}/decisions`);
 
 // Decision & Results API Calls (Surya Responsibility & Bhanu Dependency Integration)
 export const fetchPublicDecisions = (category, search) => {
   const params = {};
   if (category && category !== 'All' && category !== 'all') params.category = category;
   if (search) params.search = search;
-  return API.get('/decisions', { params });
+  return API.get('/api/decisions', { params });
 };
 
-export const createDecision = (decisionData) => API.post('/decisions', decisionData);
+export const createDecision = (decisionData) => API.post('/api/decisions', decisionData);
 
-export const fetchDecisionResults = (decisionId) => API.get(`/decisions/${decisionId}/results`);
+export const fetchDecisionResults = (decisionId) => API.get(`/api/decisions/${decisionId}/results`);
 
 export const castVote = (decisionId, optionId, userEmail) =>
-  API.post(`/decisions/${decisionId}/vote`, { optionId, userEmail });
+  API.post(`/api/decisions/${decisionId}/vote`, { optionId, userEmail });
 
 // Poll / voting API Calls
-export const getPolls = () => API.get('/polls');
-export const getPoll = (id) => API.get(`/polls/${id}`);
+export const getPolls = () => API.get('/api/polls');
+export const getPoll = (id) => API.get(`/api/polls/${id}`);
 export const submitVote = (pollId, optionIds) =>
-  API.post(`/polls/${pollId}/votes`, { optionIds });
-export const getResults = (pollId) => API.get(`/polls/${pollId}/results`);
+  API.post(`/api/polls/${pollId}/votes`, { optionIds });
+export const getResults = (pollId) => API.get(`/api/polls/${pollId}/results`);
 
 export const decisionService = {
-  createDecision: (decisionData) => API.post('/decisions', decisionData),
+  createDecision: (decisionData) => API.post('/api/decisions', decisionData),
   getPublicDecisions: fetchPublicDecisions,
 };
 

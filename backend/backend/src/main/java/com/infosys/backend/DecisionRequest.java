@@ -13,6 +13,7 @@ public class DecisionRequest {
     private Long categoryId;
     private String category;
     private String visibility;
+    private String choiceType;
     private LocalDateTime deadline;
     private List<OptionRequest> options;
     private String status;
@@ -71,6 +72,14 @@ public class DecisionRequest {
 
     public void setVisibility(String visibility) {
         this.visibility = visibility;
+    }
+
+    public String getChoiceType() {
+        return choiceType;
+    }
+
+    public void setChoiceType(String choiceType) {
+        this.choiceType = choiceType;
     }
 
     public LocalDateTime getDeadline() {

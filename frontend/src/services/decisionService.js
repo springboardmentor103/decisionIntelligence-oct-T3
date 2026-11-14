@@ -16,13 +16,14 @@ const decisionService = {
       communityId: decisionData.communityId || null,
       category: decisionData.category,
       visibility: decisionData.visibility || 'PUBLIC',
+      choiceType: decisionData.choiceType || 'SINGLE',
       deadline: decisionData.deadline,
       options: (decisionData.options || []).map((option) => ({
         optionText: option.optionText || option.text,
       })),
     };
 
-    const response = await API.post('/decisions', payload, {
+    const response = await API.post('/api/decisions', payload, {
       headers: getAuthHeaders(),
     });
     return response.data;
@@ -34,7 +35,7 @@ const decisionService = {
       decisionId: decisionId
     };
 
-    const response = await API.post('/options', payload, {
+    const response = await API.post('/api/options', payload, {
       headers: getAuthHeaders(),
     });
     return response.data;
@@ -48,56 +49,66 @@ const decisionService = {
   },
 
   getDecisions: async () => {
-    const response = await API.get('/decisions', {
+    const response = await API.get('/api/decisions', {
       headers: getAuthHeaders(),
     });
     return response.data;
   },
 
   getDecisionById: async (id) => {
-    const response = await API.get(`/decisions/${id}`, {
+    const response = await API.get(`/api/decisions/${id}`, {
       headers: getAuthHeaders(),
     });
     return response.data;
   },
 
   updateDecision: async (id, decisionData) => {
-    const response = await API.put(`/decisions/${id}`, decisionData, {
+    const response = await API.put(`/api/decisions/${id}`, decisionData, {
       headers: getAuthHeaders(),
     });
     return response.data;
   },
 
   deleteDecision: async (id) => {
-    const response = await API.delete(`/decisions/${id}`, {
+    const response = await API.delete(`/api/decisions/${id}`, {
       headers: getAuthHeaders(),
     });
     return response.data;
   },
 
   getOptionsByDecision: async (decisionId) => {
-    const response = await API.get(`/options/decision/${decisionId}`, {
+    const response = await API.get(`/api/options/decision/${decisionId}`, {
       headers: getAuthHeaders(),
     });
     return response.data;
   },
 
-  castVote: async (decisionId, optionId) => {
-    const response = await API.post(`/decisions/${decisionId}/vote`, { optionId }, {
+  castVote: async (decisionId, selectedOptionIds) => {
+    const optionIds = Array.isArray(selectedOptionIds)
+      ? selectedOptionIds
+      : [selectedOptionIds];
+    const response = await API.post(`/api/decisions/${decisionId}/vote`, { optionIds }, {
+      headers: getAuthHeaders(),
+    });
+    return response.data;
+  },
+
+  getMyVote: async (decisionId) => {
+    const response = await API.get(`/api/decisions/${decisionId}/my-vote`, {
       headers: getAuthHeaders(),
     });
     return response.data;
   },
 
   getResults: async (decisionId) => {
-    const response = await API.get(`/decisions/${decisionId}/results`, {
+    const response = await API.get(`/api/decisions/${decisionId}/results`, {
       headers: getAuthHeaders(),
     });
     return response.data;
   },
 
   getCategories: async () => {
-    const response = await API.get('/categories', {
+    const response = await API.get('/api/categories', {
       headers: getAuthHeaders(),
     });
     return response.data;

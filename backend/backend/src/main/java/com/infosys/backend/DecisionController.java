@@ -3,6 +3,7 @@ package com.infosys.backend;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -107,6 +108,15 @@ public class DecisionController {
         decision.setCreator(creator);
         decision.setCommunity(community);
         decision.setCategory(category);
+
+        if (request.getChoiceType() != null) {
+            try {
+                decision.setChoiceType(ChoiceType.valueOf(
+                        request.getChoiceType().trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException exception) {
+                return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
+            }
+        }
 
         if (request.getVisibility() != null) {
             String visibility = request.getVisibility().toUpperCase();

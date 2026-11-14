@@ -1,7 +1,31 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import decisionService from '../services/decisionService';
-import { getPolls } from '../services/api';
+import { getChoiceType, getVotePercentage, normalizeDecision } from '../utils/voting';
+import ThemeToggle from '../components/ThemeToggle';
+
+const isDecisionOpen = (decision) =>
+  decision?.status === 'ACTIVE'
+  && (!decision.deadline || new Date(decision.deadline).getTime() > Date.now());
+
+const getMyVoteStatus = async (decisionId, fallbackOptionIds = []) => {
+  try {
+    return {
+      vote: await decisionService.getMyVote(decisionId),
+      unavailable: false,
+    };
+  } catch (error) {
+    if (error.response?.status === 401) throw error;
+    return {
+      vote: {
+        optionIds: fallbackOptionIds,
+        hasVoted: fallbackOptionIds.length > 0,
+      },
+      unavailable: true,
+    };
+  }
+};
+
 const Dashboard = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('all');
@@ -11,6 +35,11 @@ const Dashboard = () => {
   const [toastMessage, setToastMessage] = useState('');
   const [decisions, setDecisions] = useState([]);
   const [decisionsError, setDecisionsError] = useState('');
+  const [voteStatusWarning, setVoteStatusWarning] = useState(false);
+  const [decisionsLoading, setDecisionsLoading] = useState(true);
+  const [voteSelections, setVoteSelections] = useState({});
+  const [submittingVote, setSubmittingVote] = useState({});
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
   const userName = storedUser.name || storedUser.email || 'User';
@@ -33,95 +62,92 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
+    let cancelled = false;
     const fetchDecisions = async () => {
+      setDecisionsLoading(true);
+      setDecisionsError('');
       try {
         const saved = await decisionService.getDecisions();
-        const normalized = saved.map((decision) => {
-          const options = (decision.options || []).map((option) => (
-            typeof option === 'string'
-              ? { optionText: option, voteCount: 0 }
-              : option
-          ));
+        const normalizedResults = await Promise.all(saved.map(async (decision) => {
+          const [myVoteStatus, results] = await Promise.all([
+            getMyVoteStatus(decision.id),
+            decisionService.getResults(decision.id),
+          ]);
           return {
-            ...decision,
-            category: decision.category?.name || decision.category || 'General',
-            options,
-            votes: Object.fromEntries(
-              options.map((option) => [option.optionText, option.voteCount || 0])
-            ),
-            userVoted: null,
-            status: decision.status || 'ACTIVE',
+            decision: {
+              ...normalizeDecision(decision, results, myVoteStatus.vote.optionIds),
+              category: decision.category?.name || decision.category || 'General',
+              status: decision.status || 'ACTIVE',
+            },
+            voteStatusUnavailable: myVoteStatus.unavailable,
           };
-        });
-        setDecisions(normalized);
+        }));
+        if (!cancelled) {
+          setDecisions(normalizedResults.map((result) => result.decision));
+          setVoteStatusWarning(normalizedResults.some((result) => result.voteStatusUnavailable));
+        }
       } catch (err) {
         if (err.response?.status === 401) {
           localStorage.removeItem('token');
           localStorage.removeItem('user');
-          navigate('/login', { replace: true });
-          return;
+          if (!cancelled) navigate('/login', { replace: true });
+        } else if (!cancelled) {
+          setDecisionsError(
+            err.response?.data?.message ||
+            (typeof err.response?.data === 'string' ? err.response.data : null) ||
+            err.message ||
+            'Unable to load decisions from the server.'
+          );
         }
-        setDecisionsError(
-          err.response?.data?.message ||
-          (typeof err.response?.data === 'string' ? err.response.data : null) ||
-          err.message ||
-          'Unable to load decisions from the server.'
-        );
+      } finally {
+        if (!cancelled) setDecisionsLoading(false);
       }
     };
 
     fetchDecisions();
-  }, [navigate]);
-
-  const [polls, setPolls] = useState([]);
-  const [pollsError, setPollsError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    getPolls()
-      .then(({ data }) => {
-        if (!cancelled) setPolls(Array.isArray(data) ? data : []);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          if (err.response?.status === 401) {
-            navigate('/login');
-            return;
-          }
-          setPollsError(err.response?.data?.message || 'Could not load polls.');
-        }
-      });
-
     return () => {
       cancelled = true;
     };
   }, [navigate]);
 
-  // Vote cast handler
-  const handleVote = async (decisionIdx, optionText, optionId) => {
-    const target = decisions[decisionIdx];
-    if (!target || target.userVoted || target.status === 'CLOSED') return;
+  const handleVoteToggle = (decisionId, optionId) => {
+    const target = decisions.find((decision) => decision.id === decisionId);
+    if (!target || target.hasVoted || !isDecisionOpen(target) || submittingVote[decisionId]) return;
 
-    const backendDecisionId = target.id || target.decisionId;
-    if (!backendDecisionId || !optionId) {
-      showToast('This decision is missing its server ID or option ID.');
-      return;
-    }
+    setVoteSelections((current) => {
+      const selected = current[decisionId] || [];
+      const next = getChoiceType(target.choiceType) === 'MULTIPLE'
+        ? selected.includes(optionId)
+          ? selected.filter((id) => id !== optionId)
+          : [...selected, optionId]
+        : [optionId];
+      return { ...current, [decisionId]: next };
+    });
+  };
 
+  const handleVote = async (decisionId) => {
+    const target = decisions.find((decision) => decision.id === decisionId);
+    const optionIds = voteSelections[decisionId] || [];
+    if (!target || target.hasVoted || !isDecisionOpen(target)
+      || optionIds.length === 0 || submittingVote[decisionId]) return;
+
+    setSubmittingVote((current) => ({ ...current, [decisionId]: true }));
+    let voteSubmitted = false;
     try {
-      await decisionService.castVote(backendDecisionId, optionId);
-      setDecisions((current) => current.map((decision, index) => {
-        if (index !== decisionIdx) return decision;
-        return {
-          ...decision,
-          votes: {
-            ...decision.votes,
-            [optionText]: (decision.votes?.[optionText] || 0) + 1,
-          },
-          userVoted: optionText,
-        };
-      }));
-      showToast(`✓ Vote recorded for "${optionText}"`);
+      await decisionService.castVote(decisionId, optionIds);
+      voteSubmitted = true;
+      const [myVoteStatus, results] = await Promise.all([
+        getMyVoteStatus(decisionId, optionIds),
+        decisionService.getResults(decisionId),
+      ]);
+      setDecisions((current) => current.map((decision) => (
+        decision.id === decisionId
+          ? normalizeDecision(decision, results, myVoteStatus.vote.optionIds)
+          : decision
+      )));
+      if (myVoteStatus.unavailable) setVoteStatusWarning(true);
+      setVoteSelections((current) => ({ ...current, [decisionId]: [] }));
+      showToast('✓ Vote recorded');
     } catch (err) {
       if (err.response?.status === 401) {
         localStorage.removeItem('token');
@@ -129,12 +155,16 @@ const Dashboard = () => {
         navigate('/login', { replace: true });
         return;
       }
-      showToast(
+      const errorMessage =
         err.response?.data?.message ||
         (typeof err.response?.data === 'string' ? err.response.data : null) ||
         err.message ||
-        'Unable to submit your vote.'
-      );
+        'Unable to submit your vote.';
+      showToast(voteSubmitted
+        ? `Vote recorded, but results could not be refreshed: ${errorMessage}`
+        : errorMessage);
+    } finally {
+      setSubmittingVote((current) => ({ ...current, [decisionId]: false }));
     }
   };
 
@@ -227,18 +257,15 @@ const Dashboard = () => {
       return matchesCategory && matchesSearch;
     })
     .sort((a, b) => {
-      const votesA = Object.values(a.votes || {}).reduce((sum, v) => sum + v, 0);
-      const votesB = Object.values(b.votes || {}).reduce((sum, v) => sum + v, 0);
-
       if (sortBy === 'votes') {
-        return votesB - votesA;
+        return b.totalVotes - a.totalVotes;
       }
       // Default: Newest first
       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
     });
 
   return (
-    <div className="min-h-screen bg-[#0d0f12] text-gray-200 font-sans pb-16">
+    <div className="app-page min-h-screen bg-[#0d0f12] text-gray-200 font-sans pb-16">
       {/* Toast Notification Container */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#1a1f29] border border-amber-400/50 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 animate-bounce">
@@ -248,70 +275,131 @@ const Dashboard = () => {
       )}
 
       {/* Top Header */}
-      <header className="h-16 border-b border-gray-800/80 px-6 flex items-center justify-between bg-[#0d0f12]/90 sticky top-0 z-50 backdrop-blur-md">
-        <div className="flex items-center space-x-8">
-          <div className="flex items-center space-x-2.5">
-            <div className="w-7 h-7 rounded-lg bg-amber-400 flex items-center justify-center font-bold text-black text-sm shadow-md shadow-amber-400/20">
-              ✓
+      <header className="relative sticky top-0 z-50 border-b border-gray-800/80 bg-[#0d0f12]/90 px-3 backdrop-blur-md sm:px-6">
+        <div className="flex min-h-16 items-center justify-between gap-2">
+          <div className="flex items-center space-x-8">
+            <div className="flex min-h-[44px] shrink-0 items-center space-x-2.5">
+              <div className="w-7 h-7 rounded-lg bg-amber-400 flex items-center justify-center font-bold text-black text-sm shadow-md shadow-amber-400/20">
+                ✓
+              </div>
+              <span className="text-lg font-bold tracking-tight text-white">DecisionHub</span>
             </div>
-            <span className="text-lg font-bold tracking-tight text-white">DecisionHub</span>
+
+            <nav className="hidden items-center space-x-6 text-sm font-medium lg:flex">
+              <button className="flex min-h-[44px] items-center space-x-2 text-white transition hover:text-amber-400">
+                <span>⊞</span>
+                <span>Dashboard</span>
+              </button>
+              <button onClick={() => navigate('/communities')} className="flex min-h-[44px] items-center space-x-2 text-gray-400 transition hover:text-white">
+                <span>✓</span>
+                <span>Decisions</span>
+              </button>
+              <button onClick={() => navigate('/communities')} className="flex min-h-[44px] items-center space-x-2 text-gray-400 transition hover:text-white">
+                <span>👥</span>
+                <span>Communities</span>
+              </button>
+              <Link
+                to="/create-decision"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-lg bg-amber-400 px-3 text-xs font-bold text-gray-950 shadow-sm transition hover:bg-amber-300 active:scale-95"
+              >
+                <span className="text-sm font-extrabold">+</span>
+                <span>Create Decision</span>
+              </Link>
+            </nav>
           </div>
 
-          <nav className="hidden md:flex items-center space-x-6 text-sm font-medium">
-            <button className="flex items-center space-x-2 text-white hover:text-amber-400 transition">
-              <span>⊞</span>
-              <span>Dashboard</span>
-            </button>
-            <button onClick={() => navigate('/communities')} className="flex items-center space-x-2 text-gray-400 hover:text-white transition">
-              <span>✓</span>
-              <span>Decisions</span>
-            </button>
-            <button onClick={() => navigate('/communities')} className="flex items-center space-x-2 text-gray-400 hover:text-white transition">
-              <span>👥</span>
-              <span>Communities</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              aria-label={`Notifications, ${unreadCount} unread`}
+              onClick={() => document.getElementById('notifications')?.scrollIntoView({ behavior: 'smooth' })}
+              className="relative hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-full p-2 transition hover:bg-gray-800 lg:inline-flex"
+            >
+              <span className="text-gray-300 text-lg">🔔</span>
+              {unreadCount > 0 && (
+                <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px] font-extrabold text-black">
+                  {unreadCount}
+                </span>
+              )}
             </button>
 
+            <div className="hidden items-center space-x-2.5 border-l border-gray-800 pl-2 lg:flex">
+              <div className="w-8 h-8 rounded-full bg-amber-400 text-black font-bold text-xs flex items-center justify-center">
+                {userInitials}
+              </div>
+              <span className="hidden text-sm font-medium text-white lg:inline">{userName}</span>
+              <button
+                onClick={handleLogout}
+                title="Logout"
+                aria-label="Logout"
+                className="min-h-[44px] min-w-[44px] rounded-lg text-gray-400 transition hover:text-red-400"
+              >
+                ⏻
+              </button>
+            </div>
+            <ThemeToggle compact />
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-gray-700 text-gray-200 lg:hidden"
+            >
+              {mobileMenuOpen ? '✕' : '☰'}
+            </button>
+          </div>
+        </div>
+
+        {mobileMenuOpen && (
+          <nav className="grid gap-2 border-t border-gray-800/80 py-3 lg:hidden">
+            <button
+              onClick={() => setMobileMenuOpen(false)}
+              className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
+            >
+              Dashboard
+            </button>
+            <button
+              onClick={() => { navigate('/communities'); setMobileMenuOpen(false); }}
+              className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
+            >
+              Communities
+            </button>
+            <button
+              onClick={() => {
+                document.getElementById('notifications')?.scrollIntoView({ behavior: 'smooth' });
+                setMobileMenuOpen(false);
+              }}
+              className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
+            >
+              Notifications
+            </button>
             <Link
               to="/create-decision"
-              className="bg-amber-400 hover:bg-amber-300 text-gray-950 font-bold px-3 py-1.5 rounded-lg text-xs transition shadow-sm flex items-center gap-1.5 active:scale-95 ml-2"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex min-h-[44px] items-center rounded-lg bg-amber-400 px-3 text-sm font-bold text-black hover:bg-amber-300"
             >
-              <span className="text-sm font-extrabold">+</span>
-              <span>Create Decision</span>
+              + Create Decision
             </Link>
-          </nav>
-        </div>
-
-        <div className="flex items-center space-x-4">
-          <div className="relative cursor-pointer p-2 rounded-full hover:bg-gray-800 transition">
-            <span className="text-gray-300 text-lg">🔔</span>
-            {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 bg-amber-400 text-black text-[10px] font-extrabold w-4 h-4 rounded-full flex items-center justify-center">
-                {unreadCount}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center space-x-2.5 pl-2 border-l border-gray-800">
-            <div className="w-8 h-8 rounded-full bg-amber-400 text-black font-bold text-xs flex items-center justify-center">
-              {userInitials}
+            <div className="flex min-h-[44px] items-center justify-between border-t border-gray-800/80 px-3 pt-2">
+              <span className="truncate text-sm text-gray-400">{userName}</span>
+              <button onClick={handleLogout} className="min-h-[44px] min-w-[44px] text-sm text-gray-300 hover:text-red-400">
+                Sign out
+              </button>
             </div>
-            <span className="text-sm font-medium text-white hidden sm:inline">{userName}</span>
-            <button
-              onClick={handleLogout}
-              title="Logout"
-              className="text-gray-400 hover:text-red-400 text-xs ml-1 transition"
-            >
-              ⏻
-            </button>
-          </div>
-        </div>
+          </nav>
+        )}
       </header>
 
       {/* Main Container */}
-      <main className="max-w-6xl mx-auto px-6 py-8 space-y-10">
+      <main className="mx-auto max-w-6xl px-4 py-8 space-y-10 sm:px-6">
         {decisionsError && (
           <div className="p-3 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-sm">
             {decisionsError}
+          </div>
+        )}
+        {voteStatusWarning && (
+          <div role="status" className="p-3 rounded-lg bg-amber-950/30 border border-amber-800/50 text-amber-300 text-sm">
+            Some previous vote selections could not be loaded. You can still view results and decisions.
           </div>
         )}
         
@@ -326,14 +414,14 @@ const Dashboard = () => {
             </div>
 
             {/* Search Input & Sort Dropdown */}
-            <div className="flex items-center gap-3">
-              <div className="relative">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative w-full sm:w-auto">
                 <input
                   type="text"
                   placeholder="Search decisions..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-[#13171e] border border-gray-800 rounded-xl px-3 py-1.5 pl-8 text-xs text-white focus:outline-none focus:border-amber-400 transition w-44 sm:w-56"
+                  className="w-full bg-[#13171e] border border-gray-800 rounded-xl px-3 py-1.5 pl-8 text-xs text-white focus:outline-none focus:border-amber-400 transition sm:w-56"
                 />
                 <span className="absolute left-2.5 top-2 text-xs text-gray-500">🔍</span>
                 {searchQuery && (
@@ -349,7 +437,7 @@ const Dashboard = () => {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="bg-[#13171e] border border-gray-800 rounded-xl px-3 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-amber-400 transition"
+                className="w-full bg-[#13171e] border border-gray-800 rounded-xl px-3 py-1.5 text-xs text-gray-300 focus:outline-none focus:border-amber-400 transition sm:w-auto"
               >
                 <option value="newest">Newest First</option>
                 <option value="votes">Most Voted</option>
@@ -381,7 +469,11 @@ const Dashboard = () => {
             ))}
           </div>
 
-          {filteredAndSortedDecisions.length === 0 ? (
+          {decisionsLoading ? (
+            <div className="bg-[#13171e] border border-gray-800/80 rounded-2xl p-10 text-center text-sm text-gray-400">
+              Loading decisions…
+            </div>
+          ) : filteredAndSortedDecisions.length === 0 ? (
             <div className="bg-[#13171e] border border-gray-800/80 rounded-2xl p-10 text-center">
               <div className="w-12 h-12 rounded-2xl bg-amber-400/10 border border-amber-400/20 text-amber-400 text-xl flex items-center justify-center mx-auto mb-3">
                 ⚖️
@@ -405,8 +497,11 @@ const Dashboard = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredAndSortedDecisions.map((item) => {
-                const totalVotes = Object.values(item.votes || {}).reduce((a, b) => a + b, 0);
-                const isClosed = item.status === 'CLOSED';
+                const totalVotes = item.totalVotes || 0;
+                const isClosed = !isDecisionOpen(item);
+                const statusIsClosed = item.status === 'CLOSED';
+                const selectedIds = voteSelections[item.id] || [];
+                const isSubmitting = Boolean(submittingVote[item.id]);
 
                 return (
                   <div
@@ -423,9 +518,9 @@ const Dashboard = () => {
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => handleCloseDecision(item.originalIndex)}
-                            title={isClosed ? 'Reopen Voting' : 'Close Poll'}
+                            title={statusIsClosed ? 'Reopen Voting' : 'Close Poll'}
                             className={`text-[10px] font-bold px-2 py-0.5 rounded border transition ${
-                              isClosed
+                              statusIsClosed
                                 ? 'bg-red-500/10 text-red-400 border-red-500/20'
                                 : 'bg-emerald-400/10 text-emerald-400 border-emerald-400/20 hover:border-amber-400'
                             }`}
@@ -444,28 +539,33 @@ const Dashboard = () => {
                       </div>
 
                       {/* Header */}
-                      <h3 className="text-sm font-bold text-white mb-1.5 line-clamp-1">
+                      <Link
+                        to={`/polls/${item.id}`}
+                        className="block text-sm font-bold text-white mb-1.5 line-clamp-1 hover:text-amber-300"
+                      >
                         {item.title}
-                      </h3>
+                      </Link>
                       <p className="text-xs text-gray-400 mb-4 line-clamp-2 leading-relaxed">
                         {item.description || 'No description provided.'}
                       </p>
 
-                      {/* Interactive Voting Options */}
                       <div className="space-y-2 mb-4">
                         {item.options &&
-                          item.options.map((opt, oIdx) => {
-                            const optVotes = item.votes?.[opt.optionText] || 0;
-                            const percentage = totalVotes > 0 ? Math.round((optVotes / totalVotes) * 100) : 0;
-                            const isChosen = item.userVoted === opt.optionText;
+                          item.options.map((opt) => {
+                            const percentage = getVotePercentage(opt.voteCount, totalVotes);
+                            const isChosen = item.userVoteOptionIds.includes(opt.id);
+                            const isSelected = selectedIds.includes(opt.id);
 
                             return (
                               <button
-                                key={opt.id || oIdx}
-                                onClick={() => handleVote(item.originalIndex, opt.optionText, opt.id)}
-                                disabled={Boolean(item.userVoted) || isClosed}
+                                key={opt.id}
+                                type="button"
+                                role={getChoiceType(item.choiceType) === 'MULTIPLE' ? 'checkbox' : 'radio'}
+                                aria-checked={isChosen || isSelected}
+                                onClick={() => handleVoteToggle(item.id, opt.id)}
+                                disabled={Boolean(item.hasVoted) || isClosed || isSubmitting}
                                 className={`w-full text-left relative overflow-hidden rounded-xl border p-2.5 text-xs transition ${
-                                  isChosen
+                                  isChosen || isSelected
                                     ? 'border-amber-400/80 bg-amber-400/10'
                                     : 'border-gray-800/80 bg-gray-900/60 hover:border-gray-700'
                                 } ${isClosed ? 'cursor-not-allowed opacity-80' : ''}`}
@@ -478,24 +578,38 @@ const Dashboard = () => {
                                 )}
 
                                 <div className="relative flex items-center justify-between z-10">
-                                  <span className={`font-medium truncate ${isChosen ? 'text-amber-400 font-bold' : 'text-gray-300'}`}>
-                                    {isChosen ? `✓ ${opt.optionText}` : opt.optionText}
+                                  <span className={`font-medium truncate ${isChosen || isSelected ? 'text-amber-400 font-bold' : 'text-gray-300'}`}>
+                                    {isChosen || isSelected ? `✓ ${opt.optionText}` : opt.optionText}
                                   </span>
                                   <span className="text-[11px] font-bold text-gray-400 ml-2">
-                                    {percentage}%
+                                    {opt.voteCount} · {percentage}%
                                   </span>
                                 </div>
                               </button>
                             );
                           })}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => handleVote(item.id)}
+                        disabled={Boolean(item.hasVoted) || isClosed || isSubmitting || selectedIds.length === 0}
+                        className="w-full rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-black transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {isSubmitting
+                          ? 'Submitting…'
+                          : item.hasVoted
+                            ? 'Vote submitted'
+                            : isClosed
+                              ? 'Voting closed'
+                              : 'Submit vote'}
+                      </button>
                     </div>
 
                     {/* Footer */}
                     <div className="pt-3 border-t border-gray-800/60 flex items-center justify-between text-[11px] text-gray-500">
                       <span>{totalVotes} total votes</span>
                       <span className="text-gray-400 font-medium">
-                        {isClosed ? 'Voting Closed' : item.userVoted ? 'Voted' : 'Tap to vote'}
+                        {isClosed ? 'Voting Closed' : item.hasVoted ? 'Voted' : 'Select options'}
                       </span>
                     </div>
                   </div>
@@ -510,41 +624,41 @@ const Dashboard = () => {
             <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400">
               Open polls
             </h2>
-            <span className="text-xs text-gray-500">{polls.length} available</span>
+            <span className="text-xs text-gray-500">
+              {decisions.filter(isDecisionOpen).length} available
+            </span>
           </div>
-          {pollsError && (
-            <div className="px-6 py-3 text-xs text-red-400 border-b border-gray-800/60">
-              {pollsError}
+          {decisionsLoading ? (
+            <div className="px-6 py-5 text-sm text-gray-500">Loading polls…</div>
+          ) : decisions.filter(isDecisionOpen).length === 0 ? (
+            <div className="px-6 py-5 text-sm text-gray-500">No polls available.</div>
+          ) : (
+            <div className="divide-y divide-gray-800/50">
+              {decisions.filter(isDecisionOpen).map((poll) => (
+                <Link
+                  key={poll.id}
+                  to={`/polls/${poll.id}`}
+                  className="flex items-center justify-between px-6 py-4 hover:bg-gray-800/20 transition group"
+                >
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider font-bold text-amber-400">
+                      {getChoiceType(poll.choiceType) === 'MULTIPLE' ? 'Multiple choice' : 'Single choice'}
+                      {poll.hasVoted ? ' • Voted' : ''}
+                    </div>
+                    <div className="text-sm font-semibold text-white mt-1">{poll.title}</div>
+                    {poll.description && (
+                      <div className="text-xs text-gray-400 mt-1">{poll.description}</div>
+                    )}
+                  </div>
+                  <span className="text-gray-500 group-hover:text-amber-400 transition">›</span>
+                </Link>
+              ))}
             </div>
           )}
-          {!pollsError && polls.length === 0 && (
-            <div className="px-6 py-5 text-sm text-gray-500">No polls available.</div>
-          )}
-          <div className="divide-y divide-gray-800/50">
-            {polls.map((poll) => (
-              <Link
-                key={poll.id}
-                to={`/polls/${poll.id}`}
-                className="flex items-center justify-between px-6 py-4 hover:bg-gray-800/20 transition group"
-              >
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider font-bold text-amber-400">
-                    {poll.choiceType === 'MULTIPLE' ? 'Multiple choice' : 'Single choice'}
-                    {poll.hasVoted ? ' • Voted' : ''}
-                  </div>
-                  <div className="text-sm font-semibold text-white mt-1">{poll.title}</div>
-                  {poll.description && (
-                    <div className="text-xs text-gray-400 mt-1">{poll.description}</div>
-                  )}
-                </div>
-                <span className="text-gray-500 group-hover:text-amber-400 transition">›</span>
-              </Link>
-            ))}
-          </div>
         </section>
 
         {/* Section 2: Notifications */}
-        <div>
+        <div id="notifications">
           <h2 className="text-lg font-bold text-white tracking-tight mb-4 flex items-center gap-2">
             <span>🔔</span> Activity & Notifications
           </h2>

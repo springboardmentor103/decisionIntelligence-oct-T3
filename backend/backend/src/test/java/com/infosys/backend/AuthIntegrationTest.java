@@ -33,24 +33,29 @@ class AuthIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-    void registerHashesPasswordAndLoginIssuesRealJwt() throws Exception {
-        mockMvc.perform(post("/api/auth/register")
+    void registrationNormalizesEmailHashesPasswordAndReturnsJwt() throws Exception {
+        MvcResult registerResult = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"New User","email":"newuser@test.com","password":"secret123"}
+                                {"name":"New User","email":"  NewUser@Test.com  ","password":" secret123 "}
                                 """))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.message").value("User registered successfully"));
 
+        String registrationToken = JsonPath.read(
+                registerResult.getResponse().getContentAsString(), "$.token");
+        assertThat(registrationToken).isNotBlank();
+        assertThat(registrationToken.split("\\.")).hasSize(3);
+
         User saved = userRepository.findByEmail("newuser@test.com").orElseThrow();
-        assertThat(saved.getPassword()).isNotEqualTo("secret123");
+        assertThat(saved.getPassword()).isNotEqualTo(" secret123 ");
         assertThat(saved.getPassword()).startsWith("$2");
-        assertThat(passwordEncoder.matches("secret123", saved.getPassword())).isTrue();
+        assertThat(passwordEncoder.matches(" secret123 ", saved.getPassword())).isTrue();
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email":"newuser@test.com","password":"secret123"}
+                                {"email":" NEWUSER@TEST.COM ","password":" secret123 "}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.name").value("New User"))
@@ -69,7 +74,15 @@ class AuthIntegrationTest {
                         .content("""
                                 {"name":"Wrong Pass","email":"wrongpass@test.com","password":"secret123"}
                                 """))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"unknown@test.com","password":"secret123"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

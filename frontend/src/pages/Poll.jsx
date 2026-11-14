@@ -1,53 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { getPoll, submitVote, getResults } from '../services/api';
+import { useNavigate, useParams } from 'react-router-dom';
+import decisionService from '../services/decisionService';
+import Navbar from '../components/Navbar';
 import PollCard from '../components/PollCard';
 import VotingOptions from '../components/VotingOptions';
+import OptionComparison from '../components/OptionComparison';
+import { getChoiceType, normalizeDecision } from '../utils/voting';
 
 const isPollOpen = (poll) => {
   if (!poll || poll.status !== 'ACTIVE') return false;
   if (!poll.deadline) return true;
   return new Date(poll.deadline).getTime() > Date.now();
-};
-
-const ResultsPanel = ({ results }) => {
-  if (!results) return null;
-
-  return (
-    <section className="bg-[#13171e] border border-gray-800/80 rounded-2xl p-6 shadow-xl">
-      <div className="flex items-center justify-between gap-4 mb-5">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-gray-400">
-          Results
-        </h2>
-        <span className="text-xs text-gray-500">
-          {results.totalVotes} total {results.totalVotes === 1 ? 'vote' : 'votes'}
-        </span>
-      </div>
-
-      {results.options?.length === 0 ? (
-        <p className="text-sm text-gray-500">This poll has no options.</p>
-      ) : (
-        <div className="space-y-4">
-          {results.options.map((option) => (
-            <div key={option.optionId}>
-              <div className="flex items-center justify-between gap-4 text-sm mb-1.5">
-                <span className="text-gray-200">{option.optionText}</span>
-                <span className="text-amber-400 font-semibold whitespace-nowrap">
-                  {option.voteCount} ({option.percentage}%)
-                </span>
-              </div>
-              <div className="h-2 rounded-full bg-gray-800 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-amber-400 transition-all duration-500"
-                  style={{ width: `${Math.min(option.percentage, 100)}%` }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
 };
 
 const Poll = () => {
@@ -66,15 +29,20 @@ const Poll = () => {
     setLoading(true);
     setError('');
     try {
-      const { data } = await getPoll(id);
-      setPoll(data);
-      if (data.hasVoted) {
-        const resultResponse = await getResults(id);
-        setResults(resultResponse.data);
-      }
+      const decision = await decisionService.getDecisionById(id);
+      const [myVote, resultData] = await Promise.all([
+        decisionService.getMyVote(id),
+        decisionService.getResults(id),
+      ]);
+      const normalized = normalizeDecision(decision, resultData, myVote.optionIds);
+      setPoll(normalized);
+      setSelected(normalized.userVoteOptionIds);
+      setResults(normalized.results);
     } catch (err) {
       if (err.response?.status === 401) {
-        navigate('/login');
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        navigate('/login', { replace: true });
         return;
       }
       setError(
@@ -98,7 +66,7 @@ const Poll = () => {
   const handleToggle = (optionId) => {
     if (!poll || poll.hasVoted || !isPollOpen(poll)) return;
 
-    if (poll.choiceType === 'MULTIPLE') {
+    if (getChoiceType(poll.choiceType) === 'MULTIPLE') {
       setSelected((previous) =>
         previous.includes(optionId)
           ? previous.filter((value) => value !== optionId)
@@ -119,25 +87,23 @@ const Poll = () => {
     setSuccess('');
 
     try {
-      const { data } = await submitVote(id, selected);
-      setSuccess(data.message || 'Vote submitted successfully.');
-      setPoll((previous) => (previous ? { ...previous, hasVoted: true } : previous));
-      setSelected([]);
-
-      const resultResponse = await getResults(id);
-      setResults(resultResponse.data);
+      const response = await decisionService.castVote(id, selected);
+      setSuccess(response.message || 'Vote submitted successfully.');
+      await loadPoll();
     } catch (err) {
       const status = err.response?.status;
       const message =
         err.response?.data?.message || 'Could not submit your vote. Please try again.';
 
       if (status === 409) {
-        setError(`${message} Refresh the page to see the current results.`);
         await loadPoll();
+        setError(`${message} Your saved vote and current results have been reloaded.`);
       } else if (status === 400) {
         setError(`${message} Please check your selection and try again.`);
       } else if (status === 401) {
-        navigate('/login');
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        navigate('/login', { replace: true });
       } else {
         setError(message);
       }
@@ -150,23 +116,8 @@ const Poll = () => {
   const votingDisabled = !open || Boolean(poll?.hasVoted) || submitting;
 
   return (
-    <div className="min-h-screen bg-[#0d0f12] text-gray-200 font-sans">
-      <header className="h-16 border-b border-gray-800/80 px-6 flex items-center justify-between bg-[#0d0f12]/90 sticky top-0 z-50 backdrop-blur-md">
-        <Link to="/dashboard" className="flex items-center space-x-2.5">
-          <div className="w-7 h-7 rounded-lg bg-amber-400 flex items-center justify-center font-bold text-black text-sm shadow-md shadow-amber-400/20">
-            ✓
-          </div>
-          <span className="text-lg font-bold tracking-tight text-white">
-            DecisionHub
-          </span>
-        </Link>
-        <Link
-          to="/dashboard"
-          className="text-xs font-semibold text-amber-400 hover:text-amber-300 transition"
-        >
-          ← Back to dashboard
-        </Link>
-      </header>
+    <div className="app-page min-h-screen bg-[#0d0f12] text-gray-200 font-sans">
+      <Navbar />
 
       <main className="max-w-3xl mx-auto px-6 py-8 space-y-5">
         {loading && (
@@ -195,13 +146,13 @@ const Poll = () => {
             />
 
             {success && (
-              <div className="p-3 rounded-lg bg-emerald-950/40 border border-emerald-800/50 text-emerald-400 text-sm">
+              <div role="status" className="p-3 rounded-lg bg-emerald-950/40 border border-emerald-800/50 text-emerald-400 text-sm">
                 {success}
               </div>
             )}
 
             {error && (
-              <div className="p-3 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-sm">
+              <div role="alert" className="p-3 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-sm">
                 {error}
               </div>
             )}
@@ -232,7 +183,12 @@ const Poll = () => {
               </div>
             )}
 
-            <ResultsPanel results={results} />
+            {results && (
+              <OptionComparison
+                options={results.options}
+                totalVotes={results.totalVotes}
+              />
+            )}
           </>
         )}
       </main>

@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { loginUser } from '../services/api';
+import useTheme from '../context/useTheme';
+import ThemeToggle from '../components/ThemeToggle';
 
 const Login = () => {
   const navigate = useNavigate();
+  const { theme } = useTheme();
+  const isDarkMode = theme === 'dark';
 
   const [formData, setFormData] = useState({
     email: '',
@@ -13,7 +17,6 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(true);
 
   const handleChange = (e) => {
     setFormData({
@@ -56,7 +59,7 @@ const Login = () => {
 
   return (
     <div
-      className={`min-h-screen w-full flex flex-col justify-between px-8 py-6 relative overflow-hidden transition-colors duration-300 font-sans ${
+      className={`app-page min-h-screen w-full flex flex-col justify-between px-4 sm:px-8 py-6 relative overflow-x-hidden transition-colors duration-300 font-sans ${
         isDarkMode ? 'bg-[#06080d] text-white' : 'bg-[#f4f6fa] text-slate-900'
       }`}
     >
@@ -90,18 +93,7 @@ const Login = () => {
         </div>
 
         {/* Theme Toggle Button */}
-        <button
-          type="button"
-          onClick={() => setIsDarkMode(!isDarkMode)}
-          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 border transition shadow-sm ${
-            isDarkMode
-              ? 'bg-[#121620] text-amber-300 border-amber-400/30 hover:bg-[#1a202e]'
-              : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-          }`}
-        >
-          <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-          {isDarkMode ? 'Light Mode' : 'Dark Mode'}
-        </button>
+        <ThemeToggle />
       </header>
 
       {/* Main Content Section */}

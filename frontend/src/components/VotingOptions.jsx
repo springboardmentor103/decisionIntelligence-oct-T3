@@ -1,3 +1,5 @@
+import { getChoiceType } from '../utils/voting';
+
 /**
  * Radio buttons for SINGLE polls, checkboxes for MULTIPLE polls.
  * Inputs are disabled once the user has voted or the poll is closed.
@@ -5,7 +7,7 @@
 const VotingOptions = ({ poll, selected = [], onToggle, disabled = false }) => {
   if (!poll?.options?.length) return null;
 
-  const isSingle = poll.choiceType !== 'MULTIPLE';
+  const isSingle = getChoiceType(poll.choiceType) === 'SINGLE';
 
   return (
     <fieldset

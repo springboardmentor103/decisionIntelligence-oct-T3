@@ -1,3 +1,5 @@
+import { getChoiceType, getVotePercentage } from '../utils/voting';
+
 const formatDeadline = (deadline) => {
   if (!deadline) return 'No deadline';
   const date = new Date(deadline);
@@ -40,7 +42,7 @@ const PollCard = ({ poll, showOptions = true }) => {
           {poll.status}
         </span>
         <span className="px-2 py-1 rounded-md border border-amber-400/30 bg-amber-400/10 text-amber-400">
-          {poll.choiceType === 'MULTIPLE' ? 'Multiple choice' : 'Single choice'}
+          {getChoiceType(poll.choiceType) === 'MULTIPLE' ? 'Multiple choice' : 'Single choice'}
         </span>
         {poll.hasVoted && (
           <span className="px-2 py-1 rounded-md border border-emerald-400/30 bg-emerald-400/10 text-emerald-400">
@@ -68,7 +70,7 @@ const PollCard = ({ poll, showOptions = true }) => {
         <span>🗓 Deadline: {formatDeadline(poll.deadline)}</span>
         {poll.creatorName && <span>👤 Created by {poll.creatorName}</span>}
         <span>
-          {poll.choiceType === 'MULTIPLE'
+          {getChoiceType(poll.choiceType) === 'MULTIPLE'
             ? 'Select one or more options'
             : 'Select exactly one option'}
         </span>
@@ -86,7 +88,8 @@ const PollCard = ({ poll, showOptions = true }) => {
                 {option.optionText}
               </span>
               <span className="text-xs text-gray-500 whitespace-nowrap">
-                {option.voteCount} {option.voteCount === 1 ? 'vote' : 'votes'}
+                {option.voteCount} {option.voteCount === 1 ? 'vote' : 'votes'} ·{' '}
+                {getVotePercentage(option.voteCount, poll.totalVotes)}%
               </span>
             </li>
           ))}

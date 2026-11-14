@@ -8,7 +8,8 @@ Collaborative decision-making and polling platform.
 ## Backend
 
 The backend runs with the **`dev` profile by default** for local development.
-It uses an in-memory H2 database, seeds demo polls, and enables the H2 console.
+It uses a file-based H2 database and enables the H2 console. Users register
+through the API; no demo users or polls are created automatically.
 
 ### Local development
 
@@ -25,9 +26,13 @@ On Windows PowerShell:
 ```
 
 The development profile supplies a development-only JWT secret unless
-`APP_JWT_SECRET` is set. It seeds demo data and enables the H2 console at
-`http://localhost:8080/h2-console`. Use JDBC URL
-`jdbc:h2:mem:decisionhub_db`, username `sa`, and a blank password.
+`APP_JWT_SECRET` is set. The H2 console is available at
+`http://localhost:8080/h2-console`. Use the resolved JDBC URL
+`jdbc:h2:file:<backend-directory>/data/decisionhub_db;AUTO_SERVER=TRUE`,
+username `sa`, and a blank password. The database directory is anchored to the
+backend project (or packaged application directory) rather than the shell's
+working directory, and is ignored by Git. Accounts and decision data persist
+across restarts and launches from different directories.
 
 ### Production
 
@@ -47,11 +52,6 @@ startup and must be at least 32 characters.
 | --- | --- | --- |
 | `APP_JWT_SECRET` | HMAC secret used to sign JWTs. Must be at least 32 characters. | Development-only fallback; set explicitly in production. |
 | `SPRING_PROFILES_ACTIVE` | Use `prod` outside local development. | `dev` |
-
-### Demo login (dev seed)
-
-- Email: `demo@decisionhub.com`
-- Password: `password123`
 
 The authenticated Decision Boards API is available under `/api/decisions` and
 `/api/options`; poll and voting endpoints are under `/api/polls`. The React app

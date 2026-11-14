@@ -2,6 +2,7 @@
 package com.infosys.backend;
 
 import java.util.Map;
+import java.util.List;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,19 +40,30 @@ public class ResultController {
     @PostMapping("/{decisionId}/vote")
     public ResponseEntity<?> castVote(
             @PathVariable Long decisionId,
-            @RequestBody Map<String, Long> request) {
+            @RequestBody DecisionVoteRequest request) {
 
-        Long optionId = request.get("optionId");
-
-        if (optionId == null) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Option ID is required"));
+        List<Long> optionIds = request.optionIds();
+        if (optionIds == null && request.optionId() != null) {
+            optionIds = List.of(request.optionId());
         }
 
-        communityService.castVote(decisionId, optionId);
+        if (optionIds == null || optionIds.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Option IDs are required"));
+        }
+
+        communityService.castVotes(decisionId, optionIds);
 
         return ResponseEntity.ok(
                 Map.of("message", "Vote submitted successfully")
         );
+    }
+
+    @GetMapping("/{decisionId}/my-vote")
+    public ResponseEntity<Map<String, List<Long>>> getMyVote(
+            @PathVariable Long decisionId) {
+        return ResponseEntity.ok(Map.of(
+                "optionIds", communityService.getMyVoteOptionIds(decisionId)
+        ));
     }
 }

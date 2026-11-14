@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { registerUser } from '../services/api';
+import ThemeToggle from '../components/ThemeToggle';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -54,17 +55,20 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0d14] text-white flex flex-col justify-between px-6 py-8 relative overflow-hidden font-sans">
+    <div className="app-page min-h-screen bg-[#0a0d14] text-white flex flex-col justify-between px-4 sm:px-6 py-6 sm:py-8 relative overflow-x-hidden font-sans">
       {/* Background Glow Arc */}
       <div className="absolute top-1/2 left-1/3 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] rounded-full bg-gradient-to-tr from-amber-600/15 via-transparent to-transparent blur-3xl pointer-events-none" />
 
       {/* Header Logo */}
-      <div className="flex items-center space-x-3 z-10">
+      <header className="flex items-center justify-between gap-3 z-10">
+        <div className="flex items-center space-x-3">
         <div className="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center font-bold text-black text-lg shadow-md shadow-amber-500/20">
           ✓
         </div>
         <span className="text-xl font-bold tracking-tight text-white">DecisionHub</span>
-      </div>
+        </div>
+        <ThemeToggle className="shrink-0" />
+      </header>
 
       {/* Main Container */}
       <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center z-10 my-8">

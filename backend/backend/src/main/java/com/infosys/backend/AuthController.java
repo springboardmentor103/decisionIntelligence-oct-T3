@@ -1,8 +1,10 @@
 package com.infosys.backend;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -45,14 +47,16 @@ public class AuthController {
                     .body(Map.of("message", "Name, email and password are required"));
         }
 
+        email = email.trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmail(email)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Email already exists"));
         }
 
         User user = userRepository.save(
                 new User(name, email, passwordEncoder.encode(password)));
-        return ResponseEntity.ok(Map.of(
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "message", "User registered successfully",
+                "token", jwtUtils.generateToken(user),
                 "user", Map.of("id", user.getId(), "name", user.getName(), "email", user.getEmail())
         ));
     }
@@ -67,6 +71,7 @@ public class AuthController {
                     .body(Map.of("message", "Email and password are required"));
         }
 
+        email = email.trim().toLowerCase(Locale.ROOT);
         Optional<User> userOptional = userRepository.findByEmail(email);
         if (userOptional.isEmpty()
                 || !passwordEncoder.matches(password, userOptional.get().getPassword())) {
