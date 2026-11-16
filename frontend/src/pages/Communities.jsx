@@ -198,7 +198,7 @@ const Communities = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0d0f12] text-gray-200 font-sans selection:bg-amber-400 selection:text-black">
+    <div className="app-page min-h-screen bg-[#0d0f12] text-gray-200 font-sans selection:bg-amber-400 selection:text-black">
       {/* Shared Navigation Header */}
       <Navbar />
 
@@ -283,7 +283,7 @@ const Communities = () => {
         </div>
 
         {/* Tab Selector: Communities vs Public Decisions */}
-        <div className="flex items-center space-x-3 border-b border-gray-800/80 pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-gray-800/80 pb-3">
           <button
             onClick={() => setActiveTab('communities')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center space-x-2 ${

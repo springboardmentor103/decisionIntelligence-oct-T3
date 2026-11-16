@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class OptionController {
 
     @Autowired
-    private OptionRepository optionRepository;
+    private DecisionOptionRepository optionRepository;
 
     @Autowired
     private DecisionRepository decisionRepository;
@@ -52,23 +52,20 @@ public class OptionController {
                     .body("Decision not found");
         }
 
-        Option option = new Option();
-        option.setOptionText(request.getOptionText());
-        option.setDecision(decision);
-        option.setVoteCount(0);
+        DecisionOption option = new DecisionOption(decision, request.getOptionText().trim());
 
-        Option savedOption = optionRepository.save(option);
+        DecisionOption savedOption = optionRepository.save(option);
 
         return ResponseEntity.ok(savedOption);
     }
 
     // 2. Get all options for a decision
     @GetMapping("/decision/{decisionId}")
-    public ResponseEntity<List<Option>> getOptionsByDecision(
+    public ResponseEntity<List<DecisionOption>> getOptionsByDecision(
             @PathVariable Long decisionId) {
 
-        List<Option> options =
-                optionRepository.findByDecisionId(decisionId);
+        List<DecisionOption> options =
+                optionRepository.findByDecisionIdOrderByIdAsc(decisionId);
 
         return ResponseEntity.ok(options);
     }

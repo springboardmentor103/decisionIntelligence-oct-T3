@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
@@ -8,6 +7,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -30,15 +32,15 @@ public class Decision {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "creator_id", nullable = false)
     private User creator;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "community_id")
     private Community community;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "category_id")
     private Category category;
 
@@ -47,25 +49,49 @@ public class Decision {
 
     private LocalDateTime deadline;
 
-    @Column(length = 20)
-    private String status = "ACTIVE";
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private DecisionStatus status = DecisionStatus.ACTIVE;
 
+<<<<<<< HEAD
+    @Enumerated(EnumType.STRING)
+    @Column(name = "choice_type", nullable = false, length = 20)
+    private ChoiceType choiceType = ChoiceType.SINGLE;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+=======
     @Column(name = "choice_type", length = 20)
     private String choiceType = "SINGLE";
 
     @Column(name = "created_at", updatable = false)
+>>>>>>> origin/develop
     private LocalDateTime createdAt;
 
     public Decision() {
     }
 
+    public Decision(String title, String description, LocalDateTime deadline,
+                    ChoiceType choiceType, User creator) {
+        this.title = title;
+        this.description = description;
+        this.deadline = deadline;
+        this.choiceType = choiceType;
+        this.creator = creator;
+    }
+
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
     }
 
     public Long getId() {
         return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
     }
 
     public String getTitle() {
@@ -130,23 +156,35 @@ public class Decision {
         this.deadline = deadline;
     }
 
-    public String getStatus() {
+    public DecisionStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(DecisionStatus status) {
         this.status = status;
     }
 
+<<<<<<< HEAD
+    public ChoiceType getChoiceType() {
+        return choiceType;
+    }
+
+    public void setChoiceType(ChoiceType choiceType) {
+=======
     public String getChoiceType() {
         return choiceType;
     }
 
     public void setChoiceType(String choiceType) {
+>>>>>>> origin/develop
         this.choiceType = choiceType;
     }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 }

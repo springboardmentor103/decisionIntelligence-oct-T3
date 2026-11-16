@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { fetchDecisionResults, castVote } from '../services/api';
-import ResultProgressBar from './ResultProgressBar';
+import OptionComparison from './OptionComparison';
+import ThemeToggle from './ThemeToggle';
 
 const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
   const [result, setResult] = useState(null);
@@ -79,9 +80,6 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
     }
   };
 
-  // Find max votes to mark the leader
-  const maxVotes = result?.options?.reduce((max, opt) => Math.max(max, opt.voteCount), 0) || 0;
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
       <div
@@ -89,12 +87,13 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-gray-800/80 flex items-center justify-between bg-[#13171e]/90">
+        <div className="px-4 sm:px-6 py-4 border-b border-gray-800/80 flex flex-wrap items-center justify-between gap-2 bg-[#13171e]/90">
           <div className="flex items-center space-x-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
-            <h2 className="text-base font-bold text-white tracking-tight">Voting Results & Analytics</h2>
+            <h2 className="min-w-0 text-sm sm:text-base font-bold text-white tracking-tight">Voting Results & Analytics</h2>
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <ThemeToggle compact />
             <button
               onClick={loadResults}
               disabled={loading}
@@ -194,12 +193,12 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
                 </div>
               )}
 
-              {/* Option Breakdown Progress Bars */}
+              {/* Option comparison and interactive vote actions */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-wider">
-                  <span>Voting Breakdown</span>
+                  <span>Compare options</span>
                   <span className="text-[10px] font-normal lowercase text-gray-500">
-                    Distribution percentage
+                    Vote share and margin
                   </span>
                 </div>
 
@@ -208,32 +207,26 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
                     No options configured for this decision.
                   </p>
                 ) : (
-                  <div className="space-y-4 bg-[#0d0f12]/50 p-4 rounded-xl border border-gray-800/50">
-                    {result.options?.map((opt) => (
-                      <div key={opt.optionId} className="space-y-2">
-                        <ResultProgressBar
-                          optionName={opt.optionName}
-                          voteCount={opt.voteCount}
-                          percentage={opt.percentage}
-                          isLeader={opt.voteCount === maxVotes && maxVotes > 0}
-                          totalVotes={result.totalVotes}
-                        />
-                        {/* Interactive vote action */}
-                        {result.status === 'ACTIVE' && (
-                          <div className="flex justify-end">
-                            <button
-                              onClick={() => handleVote(opt.optionId)}
-                              disabled={votingOptionId !== null}
-                              className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 hover:underline flex items-center space-x-1 disabled:opacity-50"
-                            >
-                              <span>Vote for this</span>
-                              <span>→</span>
-                            </button>
-                          </div>
-                        )}
+                  <>
+                    <OptionComparison
+                      options={result.options}
+                      totalVotes={result.totalVotes}
+                    />
+                    {result.status === 'ACTIVE' && (
+                      <div className="flex flex-wrap gap-2">
+                        {result.options.map((opt) => (
+                          <button
+                            key={opt.optionId}
+                            onClick={() => handleVote(opt.optionId)}
+                            disabled={votingOptionId !== null}
+                            className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 border border-amber-400/20 rounded-lg px-3 py-2 hover:bg-amber-400/5 disabled:opacity-50"
+                          >
+                            Vote for {opt.optionName}
+                          </button>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </>
                 )}
               </div>
             </>

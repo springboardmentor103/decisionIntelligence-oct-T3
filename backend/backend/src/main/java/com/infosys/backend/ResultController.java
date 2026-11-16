@@ -2,6 +2,7 @@ package com.infosys.backend;
 
 import java.util.List;
 import java.util.Map;
+import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +49,21 @@ public class ResultController {
     @PostMapping("/{decisionId}/vote")
     public ResponseEntity<?> castVote(
             @PathVariable Long decisionId,
+<<<<<<< HEAD
+            @RequestBody DecisionVoteRequest request) {
+
+        List<Long> optionIds = request.optionIds();
+        if (optionIds == null && request.optionId() != null) {
+            optionIds = List.of(request.optionId());
+        }
+
+        if (optionIds == null || optionIds.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Option IDs are required"));
+        }
+
+        communityService.castVotes(decisionId, optionIds);
+=======
             @RequestBody VoteRequest request,
             Authentication authentication) {
 
@@ -73,6 +89,7 @@ public class ResultController {
         }
 
         voteService.castVote(user.getId(), decisionId, optionIds);
+>>>>>>> origin/develop
 
         return ResponseEntity.ok(
                 Map.of("message", "Vote submitted successfully")
@@ -80,6 +97,13 @@ public class ResultController {
     }
 
     @GetMapping("/{decisionId}/my-vote")
+<<<<<<< HEAD
+    public ResponseEntity<Map<String, List<Long>>> getMyVote(
+            @PathVariable Long decisionId) {
+        return ResponseEntity.ok(Map.of(
+                "optionIds", communityService.getMyVoteOptionIds(decisionId)
+        ));
+=======
     public ResponseEntity<MyVoteDTO> getMyVote(
             @PathVariable Long decisionId,
             Authentication authentication) {
@@ -92,5 +116,6 @@ public class ResultController {
 
         MyVoteDTO myVote = voteService.getMyVote(user.getId(), decisionId);
         return ResponseEntity.ok(myVote);
+>>>>>>> origin/develop
     }
 }

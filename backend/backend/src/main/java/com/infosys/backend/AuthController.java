@@ -1,11 +1,10 @@
-
 package com.infosys.backend;
 
-import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -23,19 +22,20 @@ import org.springframework.web.bind.annotation.RestController;
 })
 public class AuthController {
 
-    @Autowired
-    private UserRepository userRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtils jwtUtils;
 
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtService jwtService;
+    public AuthController(UserRepository userRepository,
+                          PasswordEncoder passwordEncoder,
+                          JwtUtils jwtUtils) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtUtils = jwtUtils;
+    }
 
     @PostMapping("/register")
-    public ResponseEntity<?> registerUser(
-            @RequestBody Map<String, String> request) {
-
+    public ResponseEntity<?> registerUser(@RequestBody Map<String, String> request) {
         String name = request.get("name");
         String email = request.get("email");
         String password = request.get("password");
@@ -43,71 +43,46 @@ public class AuthController {
         if (name == null || name.isBlank()
                 || email == null || email.isBlank()
                 || password == null || password.isBlank()) {
-
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "All fields are required"));
+                    .body(Map.of("message", "Name, email and password are required"));
         }
 
+        email = email.trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmail(email)) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Email already exists"));
+            return ResponseEntity.badRequest().body(Map.of("message", "Email already exists"));
         }
 
-        User user = new User(
-                name,
-                email,
-                passwordEncoder.encode(password)
-        );
-
-        userRepository.save(user);
-
-        return ResponseEntity.ok(
-                Map.of("message", "User registered successfully")
-        );
+        User user = userRepository.save(
+                new User(name, email, passwordEncoder.encode(password)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+                "message", "User registered successfully",
+                "token", jwtUtils.generateToken(user),
+                "user", Map.of("id", user.getId(), "name", user.getName(), "email", user.getEmail())
+        ));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> loginUser(
-            @RequestBody Map<String, String> request) {
-
+    public ResponseEntity<?> loginUser(@RequestBody Map<String, String> request) {
         String email = request.get("email");
         String password = request.get("password");
 
-        if (email == null || email.isBlank()
-                || password == null || password.isBlank()) {
-
+        if (email == null || email.isBlank() || password == null || password.isBlank()) {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "Email and password are required"));
         }
 
+        email = email.trim().toLowerCase(Locale.ROOT);
         Optional<User> userOptional = userRepository.findByEmail(email);
-
-        if (userOptional.isPresent()) {
-
-            User user = userOptional.get();
-
-            if (passwordEncoder.matches(password, user.getPassword())) {
-
-                String token = jwtService.generateToken(user.getEmail());
-
-                Map<String, Object> response = new HashMap<>();
-
-                response.put("token", token);
-
-                response.put(
-                        "user",
-                        Map.of(
-                                "id", user.getId(),
-                                "name", user.getName(),
-                                "email", user.getEmail()
-                        )
-                );
-
-                return ResponseEntity.ok(response);
-            }
+        if (userOptional.isEmpty()
+                || !passwordEncoder.matches(password, userOptional.get().getPassword())) {
+            return ResponseEntity.status(401)
+                    .body(Map.of("message", "Invalid email or password"));
         }
 
-        return ResponseEntity.status(401)
-                .body(Map.of("message", "Invalid email or password"));
+        User user = userOptional.get();
+        return ResponseEntity.ok(Map.of(
+                "token", jwtUtils.generateToken(user),
+                "user", Map.of("id", user.getId(), "name", user.getName(), "email", user.getEmail())
+        ));
     }
 }
