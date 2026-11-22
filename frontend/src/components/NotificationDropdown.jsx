@@ -1,0 +1,120 @@
+
+const NotificationDropdown = ({
+  notifications,
+  loading,
+  error,
+  onMarkAsRead,
+  onMarkAllAsRead,
+  markingNotification,
+}) => {
+  const unreadCount = notifications.filter(
+    (item) => !item.read
+  ).length;
+
+  return (
+    <div className="absolute right-0 top-full z-[100] mt-3 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-gray-700 bg-[#13171e] shadow-2xl">
+
+      {/* Header */}
+      <div className="flex items-center justify-between border-b border-gray-800 px-4 py-4">
+        <div>
+          <h3 className="font-bold text-white">
+            Notifications
+          </h3>
+          <p className="mt-1 text-xs text-gray-400">
+            {unreadCount} unread
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onMarkAllAsRead}
+          disabled={unreadCount === 0}
+          className="text-xs font-semibold text-amber-400 hover:text-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Mark all as read
+        </button>
+      </div>
+
+      {/* Notification list */}
+      <div className="max-h-[380px] overflow-y-auto">
+
+        {loading ? (
+          <p className="p-6 text-center text-sm text-gray-400">
+            Loading notifications...
+          </p>
+        ) : error ? (
+          <p className="p-6 text-center text-sm text-red-400">
+            {error}
+          </p>
+        ) : notifications.length === 0 ? (
+          <p className="p-6 text-center text-sm text-gray-400">
+            You're all caught up!
+          </p>
+        ) : (
+          notifications.map((item) => (
+            <div
+              key={item.id}
+              className={`border-b border-gray-800/70 px-4 py-4 transition hover:bg-gray-800/40 ${
+                !item.read ? 'bg-amber-400/5' : ''
+              }`}
+            >
+              <div className="flex items-start gap-3">
+
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-800 text-lg">
+                  {item.icon || '🔔'}
+                </div>
+
+                <div className="min-w-0 flex-1">
+
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-semibold text-white">
+                      {item.title || 'New activity'}
+                    </p>
+
+                    {!item.read && (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
+                    )}
+                  </div>
+
+                  <p className="mt-1 text-xs leading-relaxed text-gray-400">
+                    {item.desc || ''}
+                  </p>
+
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-gray-500">
+                      {item.time}
+                    </span>
+
+                    {!item.read && (
+                      <button
+                        type="button"
+                        onClick={() => onMarkAsRead(item.id)}
+                        disabled={Boolean(markingNotification[item.id])}
+                        className="text-xs font-semibold text-amber-400 hover:text-amber-300 disabled:opacity-50"
+                      >
+                        {markingNotification[item.id]
+                          ? 'Saving...'
+                          : 'Mark as read'}
+                      </button>
+                    )}
+                  </div>
+
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="border-t border-gray-800 px-4 py-3 text-center">
+        <span className="text-xs text-gray-500">
+          DecisionHub Activity
+        </span>
+      </div>
+
+    </div>
+  );
+};
+
+export default NotificationDropdown;

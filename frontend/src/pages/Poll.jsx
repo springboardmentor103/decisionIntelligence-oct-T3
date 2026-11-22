@@ -6,6 +6,7 @@ import PollCard from '../components/PollCard';
 import VotingOptions from '../components/VotingOptions';
 import OptionComparison from '../components/OptionComparison';
 import { getChoiceType, normalizeDecision } from '../utils/voting';
+import FeedbackModal from '../components/FeedbackModal';
 
 const isPollOpen = (poll) => {
   if (!poll || poll.status !== 'ACTIVE') return false;
@@ -24,6 +25,7 @@ const Poll = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   const loadPoll = async () => {
     setLoading(true);
@@ -90,6 +92,7 @@ const Poll = () => {
       const response = await decisionService.castVote(id, selected);
       setSuccess(response.message || 'Vote submitted successfully.');
       await loadPoll();
+      setShowFeedbackModal(true);
     } catch (err) {
       const status = err.response?.status;
       const message =
@@ -192,6 +195,11 @@ const Poll = () => {
           </>
         )}
       </main>
+            {showFeedbackModal && (
+           <FeedbackModal
+               onClose={() => setShowFeedbackModal(false)}
+            />
+             )}
     </div>
   );
 };
