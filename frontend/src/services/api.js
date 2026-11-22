@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-// Backend base URL configuration
+// Backend base URL configuration (uses VITE_API_BASE_URL if set, otherwise defaults to 8080)
 const API = axios.create({
-  baseURL: 'http://localhost:8080',
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
   headers: {
     'Content-Type': 'application/json',
   },
