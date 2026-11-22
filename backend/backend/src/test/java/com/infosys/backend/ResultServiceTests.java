@@ -1,3 +1,4 @@
+
 package com.infosys.backend;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -11,20 +12,19 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-public class ResultServiceTests {
+class ResultServiceTests {
 
     @Mock
     private DecisionRepository decisionRepository;
 
     @Mock
-    private OptionRepository optionRepository;
+    private DecisionOptionRepository optionRepository;
 
     @Mock
     private VoteRepository voteRepository;
@@ -33,6 +33,7 @@ public class ResultServiceTests {
     private ResultService resultService;
 
     private Community mockCommunity;
+    private Category mockCategory;
     private Decision mockDecision;
 
     @BeforeEach
@@ -40,33 +41,44 @@ public class ResultServiceTests {
         mockCommunity = new Community();
         mockCommunity.setId(1L);
         mockCommunity.setName("Technology Community");
-        mockCommunity.setCategory("Technology");
+
+        mockCategory = new Category();
+        ReflectionTestUtils.setField(mockCategory, "id", 1L);
+        mockCategory.setName("Technology");
 
         mockDecision = new Decision();
         ReflectionTestUtils.setField(mockDecision, "id", 1L);
         mockDecision.setTitle("Tech Stack Selection");
-        mockDecision.setStatus("ACTIVE");
+        mockDecision.setStatus(DecisionStatus.ACTIVE);
         mockDecision.setCommunity(mockCommunity);
+        mockDecision.setCategory(mockCategory);
     }
 
-    private Option createOption(Long id, String text) {
-        Option opt = new Option();
-        ReflectionTestUtils.setField(opt, "id", id);
-        opt.setOptionText(text);
-        opt.setDecision(mockDecision);
-        return opt;
+    private DecisionOption createOption(Long id, String text) {
+        DecisionOption option = new DecisionOption();
+        ReflectionTestUtils.setField(option, "id", id);
+        option.setOptionText(text);
+        option.setDecision(mockDecision);
+        return option;
     }
 
     @Test
-    @DisplayName("Case 1: Total votes = 100 (Java: 50, Python: 30, JavaScript: 20) -> 50%, 30%, 20%")
+    @DisplayName("100 votes: Java 50, Python 30, JavaScript 20")
     void testCase1_HundredVotesDistribution() {
-        Option optJava = createOption(101L, "Java");
-        Option optPython = createOption(102L, "Python");
-        Option optJs = createOption(103L, "JavaScript");
 
-        when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
-        when(optionRepository.findByDecisionId(1L)).thenReturn(Arrays.asList(optJava, optPython, optJs));
-        when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(100L);
+        DecisionOption javaOption = createOption(101L, "Java");
+        DecisionOption pythonOption = createOption(102L, "Python");
+        DecisionOption jsOption = createOption(103L, "JavaScript");
+
+        when(decisionRepository.findById(1L))
+                .thenReturn(Optional.of(mockDecision));
+
+        when(optionRepository.findByDecisionIdOrderByIdAsc(1L))
+                .thenReturn(Arrays.asList(javaOption, pythonOption, jsOption));
+
+        when(voteRepository.countDistinctVotersByDecision_Id(1L))
+                .thenReturn(100L);
+
         when(voteRepository.countByOption_Id(101L)).thenReturn(50L);
         when(voteRepository.countByOption_Id(102L)).thenReturn(30L);
         when(voteRepository.countByOption_Id(103L)).thenReturn(20L);
@@ -88,17 +100,27 @@ public class ResultServiceTests {
         assertEquals("JavaScript", result.getOptions().get(2).getOptionName());
         assertEquals(20L, result.getOptions().get(2).getVoteCount());
         assertEquals(20.0, result.getOptions().get(2).getPercentage(), 0.01);
+
+        assertEquals("Technology Community", result.getCommunityName());
+        assertEquals("Technology", result.getCategory());
     }
 
     @Test
-    @DisplayName("Case 2: Total votes = 10 (Java: 7, Python: 3) -> 70%, 30%")
+    @DisplayName("10 votes: Java 7, Python 3")
     void testCase2_TenVotesDistribution() {
-        Option optJava = createOption(201L, "Java");
-        Option optPython = createOption(202L, "Python");
 
-        when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
-        when(optionRepository.findByDecisionId(1L)).thenReturn(Arrays.asList(optJava, optPython));
-        when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(10L);
+        DecisionOption javaOption = createOption(201L, "Java");
+        DecisionOption pythonOption = createOption(202L, "Python");
+
+        when(decisionRepository.findById(1L))
+                .thenReturn(Optional.of(mockDecision));
+
+        when(optionRepository.findByDecisionIdOrderByIdAsc(1L))
+                .thenReturn(Arrays.asList(javaOption, pythonOption));
+
+        when(voteRepository.countDistinctVotersByDecision_Id(1L))
+                .thenReturn(10L);
+
         when(voteRepository.countByOption_Id(201L)).thenReturn(7L);
         when(voteRepository.countByOption_Id(202L)).thenReturn(3L);
 
@@ -111,14 +133,21 @@ public class ResultServiceTests {
     }
 
     @Test
-    @DisplayName("Edge Case: Zero votes -> 0% for all options, no division by zero error")
+    @DisplayName("Zero votes: all option percentages should be zero")
     void testZeroVotesDistribution() {
-        Option optA = createOption(301L, "Option A");
-        Option optB = createOption(302L, "Option B");
 
-        when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
-        when(optionRepository.findByDecisionId(1L)).thenReturn(Arrays.asList(optA, optB));
-        when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(0L);
+        DecisionOption optionA = createOption(301L, "Option A");
+        DecisionOption optionB = createOption(302L, "Option B");
+
+        when(decisionRepository.findById(1L))
+                .thenReturn(Optional.of(mockDecision));
+
+        when(optionRepository.findByDecisionIdOrderByIdAsc(1L))
+                .thenReturn(Arrays.asList(optionA, optionB));
+
+        when(voteRepository.countDistinctVotersByDecision_Id(1L))
+                .thenReturn(0L);
+
         when(voteRepository.countByOption_Id(301L)).thenReturn(0L);
         when(voteRepository.countByOption_Id(302L)).thenReturn(0L);
 
@@ -131,10 +160,14 @@ public class ResultServiceTests {
     }
 
     @Test
-    @DisplayName("Edge Case: Non-existent decision -> throws ResponseStatusException")
+    @DisplayName("Non-existent decision: should throw ResponseStatusException")
     void testNonExistentDecisionThrowsException() {
-        when(decisionRepository.findById(999L)).thenReturn(Optional.empty());
 
-        assertThrows(ResponseStatusException.class, () -> resultService.getDecisionResults(999L));
+        when(decisionRepository.findById(999L))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                ResponseStatusException.class,
+                () -> resultService.getDecisionResults(999L));
     }
 }

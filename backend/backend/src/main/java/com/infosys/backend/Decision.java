@@ -1,9 +1,12 @@
+
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+
+import org.hibernate.annotations.SQLRestriction;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +23,8 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "decisions")
+// Soft-deleted polls stay in storage for audit/history but are never returned by queries.
+@SQLRestriction("is_deleted = false")
 public class Decision {
 
     @Id
@@ -53,18 +58,17 @@ public class Decision {
     @Column(nullable = false, length = 20)
     private DecisionStatus status = DecisionStatus.ACTIVE;
 
-<<<<<<< HEAD
+    @Column(name = "is_flagged", nullable = false)
+    private boolean flagged = false;
+
+    @Column(name = "is_deleted", nullable = false)
+    private boolean deleted = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "choice_type", nullable = false, length = 20)
     private ChoiceType choiceType = ChoiceType.SINGLE;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-=======
-    @Column(name = "choice_type", length = 20)
-    private String choiceType = "SINGLE";
-
-    @Column(name = "created_at", updatable = false)
->>>>>>> origin/develop
     private LocalDateTime createdAt;
 
     public Decision() {
@@ -164,19 +168,27 @@ public class Decision {
         this.status = status;
     }
 
-<<<<<<< HEAD
+    public boolean isFlagged() {
+        return flagged;
+    }
+
+    public void setFlagged(boolean flagged) {
+        this.flagged = flagged;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        this.deleted = deleted;
+    }
+
     public ChoiceType getChoiceType() {
         return choiceType;
     }
 
     public void setChoiceType(ChoiceType choiceType) {
-=======
-    public String getChoiceType() {
-        return choiceType;
-    }
-
-    public void setChoiceType(String choiceType) {
->>>>>>> origin/develop
         this.choiceType = choiceType;
     }
 

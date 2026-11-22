@@ -57,7 +57,11 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                 "message", "User registered successfully",
                 "token", jwtUtils.generateToken(user),
-                "user", Map.of("id", user.getId(), "name", user.getName(), "email", user.getEmail())
+                "user", Map.of(
+                        "id", user.getId(),
+                        "name", user.getName(),
+                        "email", user.getEmail(),
+                        "role", UserPrincipal.normalizeRole(user))
         ));
     }
 
@@ -82,7 +86,11 @@ public class AuthController {
         User user = userOptional.get();
         return ResponseEntity.ok(Map.of(
                 "token", jwtUtils.generateToken(user),
-                "user", Map.of("id", user.getId(), "name", user.getName(), "email", user.getEmail())
+                "user", Map.of(
+                        "id", user.getId(),
+                        "name", user.getName(),
+                        "email", user.getEmail(),
+                        "role", UserPrincipal.normalizeRole(user))
         ));
     }
 }

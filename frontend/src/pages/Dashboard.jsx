@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import decisionService from '../services/decisionService';
 import { getChoiceType, getVotePercentage, normalizeDecision } from '../utils/voting';
+import { getCurrentUserId, isAdmin } from '../utils/auth';
 import ThemeToggle from '../components/ThemeToggle';
 
 const isDecisionOpen = (decision) =>
@@ -40,6 +41,7 @@ const Dashboard = () => {
   const [voteSelections, setVoteSelections] = useState({});
   const [submittingVote, setSubmittingVote] = useState({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [deletingDecisionId, setDeletingDecisionId] = useState(null);
 
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
   const userName = storedUser.name || storedUser.email || 'User';
@@ -182,14 +184,38 @@ const Dashboard = () => {
     }
   };
 
+  const currentUserId = getCurrentUserId();
+  const admin = isAdmin();
+  const canDeleteDecision = (decision) =>
+    admin ||
+    (currentUserId != null &&
+      Number(currentUserId) === Number(decision?.creatorId));
+
   const handleDeleteDecision = async (index) => {
     const decision = decisions[index];
+    if (!canDeleteDecision(decision)) {
+      showToast('Only the poll creator or an administrator can delete this poll.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete "${decision.title}"? This will hide the poll from all users.`
+    );
+    if (!confirmed) return;
+
+    setDeletingDecisionId(decision.id);
     try {
       await decisionService.deleteDecision(decision.id);
       setDecisions((current) => current.filter((item) => item.id !== decision.id));
-      showToast('Decision board deleted');
+      showToast('Poll deleted successfully');
     } catch (err) {
-      showToast(err.response?.data?.message || 'Unable to delete this decision.');
+      showToast(
+        (typeof err.response?.data === 'string'
+          ? err.response.data
+          : err.response?.data?.message) || 'Unable to delete this poll.'
+      );
+    } finally {
+      setDeletingDecisionId(null);
     }
   };
 
@@ -528,13 +554,18 @@ const Dashboard = () => {
                             {item.status || 'ACTIVE'}
                           </button>
                           
-                          <button
-                            onClick={() => handleDeleteDecision(item.originalIndex)}
-                            title="Delete Board"
-                            className="text-gray-500 hover:text-red-400 text-xs p-1 transition"
-                          >
-                            🗑️
-                          </button>
+                          {canDeleteDecision(item) && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDecision(item.originalIndex)}
+                              title="Delete Poll"
+                              aria-label={`Delete poll ${item.title}`}
+                              disabled={deletingDecisionId === item.id}
+                              className="text-gray-500 hover:text-red-400 text-xs p-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              {deletingDecisionId === item.id ? '…' : '🗑️'}
+                            </button>
+                          )}
                         </div>
                       </div>
 

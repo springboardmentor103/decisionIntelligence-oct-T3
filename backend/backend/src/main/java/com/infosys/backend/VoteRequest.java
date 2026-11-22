@@ -1,21 +1,19 @@
+
 package com.infosys.backend;
 
 import java.util.List;
 
 /**
-<<<<<<< HEAD
- * Request body for POST /api/polls/{pollId}/votes. The voter is always taken
- * from the JWT, never from this payload.
- */
-public record VoteRequest(List<Long> optionIds) {
-=======
- * Voting request. Accepts either {@code optionIds} (one or more options) or the
- * legacy single {@code optionId}. Providing both is rejected with 400.
+ * Voting request.
+ * Accepts either optionIds or the legacy single optionId.
  */
 public class VoteRequest {
 
     private List<Long> optionIds;
     private Long optionId;
+
+    public VoteRequest() {
+    }
 
     public List<Long> getOptionIds() {
         return optionIds;
@@ -32,5 +30,9 @@ public class VoteRequest {
     public void setOptionId(Long optionId) {
         this.optionId = optionId;
     }
->>>>>>> origin/develop
+
+    // Compatibility with code that previously used a Java record.
+    public List<Long> optionIds() {
+        return optionIds;
+    }
 }

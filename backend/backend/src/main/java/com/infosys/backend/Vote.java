@@ -1,3 +1,4 @@
+
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
@@ -17,19 +18,13 @@ import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(
-<<<<<<< HEAD
-        name = "votes",
-        uniqueConstraints = @UniqueConstraint(
-                name = "uk_votes_decision_user_option",
-                columnNames = {"decision_id", "user_id", "option_id"}
-=======
     name = "votes",
     uniqueConstraints = {
         @UniqueConstraint(
             name = "uk_votes_decision_user_option",
             columnNames = {"decision_id", "user_id", "option_id"}
->>>>>>> origin/develop
         )
+    }
 )
 public class Vote {
 
@@ -39,25 +34,25 @@ public class Vote {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(
-            name = "decision_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_votes_decision")
+        name = "decision_id",
+        nullable = false,
+        foreignKey = @ForeignKey(name = "fk_votes_decision")
     )
     private Decision decision;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(
-            name = "option_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_votes_option")
+        name = "option_id",
+        nullable = false,
+        foreignKey = @ForeignKey(name = "fk_votes_option")
     )
     private DecisionOption option;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(
-            name = "user_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_votes_user")
+        name = "user_id",
+        nullable = false,
+        foreignKey = @ForeignKey(name = "fk_votes_user")
     )
     private User user;
 
