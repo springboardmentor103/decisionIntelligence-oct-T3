@@ -11,7 +11,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,7 +23,7 @@ public class ResultServiceTests {
     private DecisionRepository decisionRepository;
 
     @Mock
-    private OptionRepository optionRepository;
+    private DecisionOptionRepository optionRepository;
 
     @Mock
     private VoteRepository voteRepository;
@@ -45,27 +44,25 @@ public class ResultServiceTests {
         mockDecision = new Decision();
         ReflectionTestUtils.setField(mockDecision, "id", 1L);
         mockDecision.setTitle("Tech Stack Selection");
-        mockDecision.setStatus("ACTIVE");
+        mockDecision.setStatus(DecisionStatus.ACTIVE);
         mockDecision.setCommunity(mockCommunity);
     }
 
-    private Option createOption(Long id, String text) {
-        Option opt = new Option();
+    private DecisionOption createOption(Long id, String text) {
+        DecisionOption opt = new DecisionOption(mockDecision, text);
         ReflectionTestUtils.setField(opt, "id", id);
-        opt.setOptionText(text);
-        opt.setDecision(mockDecision);
         return opt;
     }
 
     @Test
     @DisplayName("Case 1: Total votes = 100 (Java: 50, Python: 30, JavaScript: 20) -> 50%, 30%, 20%")
     void testCase1_HundredVotesDistribution() {
-        Option optJava = createOption(101L, "Java");
-        Option optPython = createOption(102L, "Python");
-        Option optJs = createOption(103L, "JavaScript");
+        DecisionOption optJava = createOption(101L, "Java");
+        DecisionOption optPython = createOption(102L, "Python");
+        DecisionOption optJs = createOption(103L, "JavaScript");
 
         when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
-        when(optionRepository.findByDecisionId(1L)).thenReturn(Arrays.asList(optJava, optPython, optJs));
+        when(optionRepository.findByDecisionIdOrderByIdAsc(1L)).thenReturn(Arrays.asList(optJava, optPython, optJs));
         when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(100L);
         when(voteRepository.countByOption_Id(101L)).thenReturn(50L);
         when(voteRepository.countByOption_Id(102L)).thenReturn(30L);
@@ -93,11 +90,11 @@ public class ResultServiceTests {
     @Test
     @DisplayName("Case 2: Total votes = 10 (Java: 7, Python: 3) -> 70%, 30%")
     void testCase2_TenVotesDistribution() {
-        Option optJava = createOption(201L, "Java");
-        Option optPython = createOption(202L, "Python");
+        DecisionOption optJava = createOption(201L, "Java");
+        DecisionOption optPython = createOption(202L, "Python");
 
         when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
-        when(optionRepository.findByDecisionId(1L)).thenReturn(Arrays.asList(optJava, optPython));
+        when(optionRepository.findByDecisionIdOrderByIdAsc(1L)).thenReturn(Arrays.asList(optJava, optPython));
         when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(10L);
         when(voteRepository.countByOption_Id(201L)).thenReturn(7L);
         when(voteRepository.countByOption_Id(202L)).thenReturn(3L);
@@ -113,11 +110,11 @@ public class ResultServiceTests {
     @Test
     @DisplayName("Edge Case: Zero votes -> 0% for all options, no division by zero error")
     void testZeroVotesDistribution() {
-        Option optA = createOption(301L, "Option A");
-        Option optB = createOption(302L, "Option B");
+        DecisionOption optA = createOption(301L, "Option A");
+        DecisionOption optB = createOption(302L, "Option B");
 
         when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
-        when(optionRepository.findByDecisionId(1L)).thenReturn(Arrays.asList(optA, optB));
+        when(optionRepository.findByDecisionIdOrderByIdAsc(1L)).thenReturn(Arrays.asList(optA, optB));
         when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(0L);
         when(voteRepository.countByOption_Id(301L)).thenReturn(0L);
         when(voteRepository.countByOption_Id(302L)).thenReturn(0L);
