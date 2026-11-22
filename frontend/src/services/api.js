@@ -49,6 +49,10 @@ export const fetchDecisionResults = (decisionId) => API.get(`/api/decisions/${de
 export const castVote = (decisionId, optionId, userEmail) =>
   API.post(`/api/decisions/${decisionId}/vote`, { optionId, userEmail });
 
+// Milestone 3: Analytics API Calls (Surya Responsibility)
+export const fetchAnalyticsOverview = () => API.get('/api/analytics/overview');
+export const fetchDecisionAnalytics = (decisionId) => API.get(`/api/analytics/decisions/${decisionId}`);
+
 // Poll / voting API Calls
 export const getPolls = () => API.get('/api/polls');
 export const getPoll = (id) => API.get(`/api/polls/${id}`);

@@ -39,4 +39,11 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
             @Param("decisionId") Long decisionId,
             @Param("optionId") Long optionId
     );
+
+    @Query("SELECT COUNT(DISTINCT v.user.id) FROM Vote v")
+    long countDistinctVoters();
+
+    List<Vote> findAllByOrderByVotedAtAsc();
+
+    List<Vote> findByDecision_IdOrderByVotedAtAsc(Long decisionId);
 }
