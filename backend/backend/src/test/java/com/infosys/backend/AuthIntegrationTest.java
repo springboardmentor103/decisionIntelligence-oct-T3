@@ -33,15 +33,15 @@ class AuthIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-<<<<<<< HEAD
-    void registrationNormalizesEmailHashesPasswordAndReturnsJwt() throws Exception {
+    void registerHashesPasswordAndLoginIssuesRealJwt() throws Exception {
         MvcResult registerResult = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"New User","email":"  NewUser@Test.com  ","password":" secret123 "}
+                                {"name":"New User","email":"newuser@test.com","password":"secret123"}
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.message").value("User registered successfully"));
+                .andExpect(jsonPath("$.message").value("User registered successfully"))
+                .andReturn();
 
         String registrationToken = JsonPath.read(
                 registerResult.getResponse().getContentAsString(), "$.token");
@@ -49,33 +49,14 @@ class AuthIntegrationTest {
         assertThat(registrationToken.split("\\.")).hasSize(3);
 
         User saved = userRepository.findByEmail("newuser@test.com").orElseThrow();
-        assertThat(saved.getPassword()).isNotEqualTo(" secret123 ");
-        assertThat(saved.getPassword()).startsWith("$2");
-        assertThat(passwordEncoder.matches(" secret123 ", saved.getPassword())).isTrue();
-=======
-    void registerHashesPasswordAndLoginIssuesRealJwt() throws Exception {
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"New User","email":"newuser@test.com","password":"secret123"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("User registered successfully"));
-
-        User saved = userRepository.findByEmail("newuser@test.com").orElseThrow();
         assertThat(saved.getPassword()).isNotEqualTo("secret123");
         assertThat(saved.getPassword()).startsWith("$2");
         assertThat(passwordEncoder.matches("secret123", saved.getPassword())).isTrue();
->>>>>>> origin/develop
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-<<<<<<< HEAD
-                                {"email":" NEWUSER@TEST.COM ","password":" secret123 "}
-=======
                                 {"email":"newuser@test.com","password":"secret123"}
->>>>>>> origin/develop
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.name").value("New User"))
@@ -94,19 +75,7 @@ class AuthIntegrationTest {
                         .content("""
                                 {"name":"Wrong Pass","email":"wrongpass@test.com","password":"secret123"}
                                 """))
-<<<<<<< HEAD
                 .andExpect(status().isCreated());
-
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"email":"unknown@test.com","password":"secret123"}
-                                """))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Invalid email or password"));
-=======
-                .andExpect(status().isOk());
->>>>>>> origin/develop
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

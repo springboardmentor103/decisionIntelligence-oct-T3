@@ -23,11 +23,19 @@ public class MyVoteDTO {
         return hasVoted;
     }
 
+    public boolean hasVoted() {
+        return hasVoted;
+    }
+
     public void setHasVoted(boolean hasVoted) {
         this.hasVoted = hasVoted;
     }
 
     public List<Long> getOptionIds() {
+        return optionIds;
+    }
+
+    public List<Long> optionIds() {
         return optionIds;
     }
 

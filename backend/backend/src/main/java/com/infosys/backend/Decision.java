@@ -1,6 +1,7 @@
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -53,18 +54,11 @@ public class Decision {
     @Column(nullable = false, length = 20)
     private DecisionStatus status = DecisionStatus.ACTIVE;
 
-<<<<<<< HEAD
     @Enumerated(EnumType.STRING)
     @Column(name = "choice_type", nullable = false, length = 20)
     private ChoiceType choiceType = ChoiceType.SINGLE;
 
     @Column(name = "created_at", nullable = false, updatable = false)
-=======
-    @Column(name = "choice_type", length = 20)
-    private String choiceType = "SINGLE";
-
-    @Column(name = "created_at", updatable = false)
->>>>>>> origin/develop
     private LocalDateTime createdAt;
 
     public Decision() {
@@ -118,7 +112,16 @@ public class Decision {
         this.creator = creator;
     }
 
-    @JsonIgnore
+    @JsonProperty("creatorId")
+    public Long getCreatorId() {
+        return creator == null ? null : creator.getId();
+    }
+
+    @JsonProperty("creatorName")
+    public String getCreatorName() {
+        return creator == null ? null : creator.getName();
+    }
+
     public Community getCommunity() {
         return community;
     }
@@ -164,20 +167,24 @@ public class Decision {
         this.status = status;
     }
 
-<<<<<<< HEAD
+    public void setStatus(String statusStr) {
+        if (statusStr != null && !statusStr.isBlank()) {
+            this.status = DecisionStatus.valueOf(statusStr.trim().toUpperCase(Locale.ROOT));
+        }
+    }
+
     public ChoiceType getChoiceType() {
         return choiceType;
     }
 
     public void setChoiceType(ChoiceType choiceType) {
-=======
-    public String getChoiceType() {
-        return choiceType;
+        this.choiceType = choiceType;
     }
 
-    public void setChoiceType(String choiceType) {
->>>>>>> origin/develop
-        this.choiceType = choiceType;
+    public void setChoiceType(String choiceTypeStr) {
+        if (choiceTypeStr != null && !choiceTypeStr.isBlank()) {
+            this.choiceType = ChoiceType.valueOf(choiceTypeStr.trim().toUpperCase(Locale.ROOT));
+        }
     }
 
     public LocalDateTime getCreatedAt() {
