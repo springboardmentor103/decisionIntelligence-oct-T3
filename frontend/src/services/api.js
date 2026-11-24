@@ -1,8 +1,8 @@
 import axios from 'axios';
 
-// Backend base URL configuration
+// Backend base URL configuration (uses VITE_API_BASE_URL if set, otherwise defaults to 8080)
 const API = axios.create({
-  baseURL: 'http://localhost:8080',
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -48,6 +48,10 @@ export const fetchDecisionResults = (decisionId) => API.get(`/api/decisions/${de
 
 export const castVote = (decisionId, optionId, userEmail) =>
   API.post(`/api/decisions/${decisionId}/vote`, { optionId, userEmail });
+
+// Milestone 3: Analytics API Calls (Surya Responsibility)
+export const fetchAnalyticsOverview = () => API.get('/api/analytics/overview');
+export const fetchDecisionAnalytics = (decisionId) => API.get(`/api/analytics/decisions/${decisionId}`);
 
 // Poll / voting API Calls
 export const getPolls = () => API.get('/api/polls');

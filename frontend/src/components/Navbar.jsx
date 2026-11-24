@@ -65,6 +65,18 @@ const Navbar = () => {
             <span>👥</span>
             <span>Communities</span>
           </button>
+
+          <button
+            onClick={() => navigate('/analytics')}
+            className={`px-3 py-1.5 rounded-lg flex items-center space-x-2 transition ${
+              isCurrent('/analytics')
+                ? 'bg-gray-800 text-amber-400'
+                : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
+            }`}
+          >
+            <span>📊</span>
+            <span>Analytics</span>
+          </button>
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -120,6 +132,12 @@ const Navbar = () => {
             className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
           >
             Communities
+          </button>
+          <button
+            onClick={() => { navigate('/analytics'); setMenuOpen(false); }}
+            className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
+          >
+            Analytics
           </button>
           {!isCurrent('/create-decision') && (
             <button

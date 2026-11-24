@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.util.ArrayList;
@@ -81,11 +80,13 @@ public class DecisionController {
             return ResponseEntity.status(401).body("Authenticated user was not found");
         }
 
-        Category category = request.getCategoryId() != null
-                ? categoryRepository.findById(request.getCategoryId()).orElse(null)
-                : request.getCategory() == null
-                        ? null
-                        : categoryRepository.findByNameIgnoreCase(request.getCategory()).orElse(null);
+        Category category = null;
+        if (request.getCategoryId() != null) {
+            category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+        } else if (request.getCategory() != null && !request.getCategory().isBlank()) {
+            category = categoryRepository.findByNameIgnoreCase(request.getCategory().trim())
+                    .orElseGet(() -> categoryRepository.save(new Category(request.getCategory().trim())));
+        }
 
         if (category == null) {
             return ResponseEntity.badRequest().body("A valid category is required");
@@ -109,17 +110,19 @@ public class DecisionController {
         decision.setCommunity(community);
         decision.setCategory(category);
 
-        if (request.getChoiceType() != null) {
+        if (request.getChoiceType() != null && !request.getChoiceType().isBlank()) {
             try {
                 decision.setChoiceType(ChoiceType.valueOf(
                         request.getChoiceType().trim().toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException exception) {
                 return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
             }
+        } else {
+            decision.setChoiceType(ChoiceType.SINGLE);
         }
 
         if (request.getVisibility() != null) {
-            String visibility = request.getVisibility().toUpperCase();
+            String visibility = request.getVisibility().toUpperCase(Locale.ROOT);
 
             if (!visibility.equals("PUBLIC") && !visibility.equals("PRIVATE")) {
                 return ResponseEntity.badRequest()
@@ -128,16 +131,6 @@ public class DecisionController {
 
             decision.setVisibility(visibility);
         }
-
-        String choiceType = request.getChoiceType();
-        if (choiceType == null || choiceType.isBlank()) {
-            choiceType = "SINGLE";
-        }
-        String choiceTypeUpper = choiceType.toUpperCase();
-        if (!"SINGLE".equals(choiceTypeUpper) && !"MULTIPLE".equals(choiceTypeUpper)) {
-            return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
-        }
-        decision.setChoiceType(choiceTypeUpper);
 
         decision.setDeadline(request.getDeadline());
 
@@ -222,7 +215,7 @@ public class DecisionController {
         }
 
         if (request.getVisibility() != null) {
-            String visibility = request.getVisibility().toUpperCase();
+            String visibility = request.getVisibility().toUpperCase(Locale.ROOT);
 
             if (!visibility.equals("PUBLIC") && !visibility.equals("PRIVATE")) {
                 return ResponseEntity.badRequest()
@@ -236,26 +229,22 @@ public class DecisionController {
             decision.setDeadline(request.getDeadline());
         }
 
-<<<<<<< HEAD
-        if (request.getStatus() != null) {
-            String status = request.getStatus().toUpperCase();
+        if (request.getStatus() != null && !request.getStatus().isBlank()) {
+            String status = request.getStatus().trim().toUpperCase(Locale.ROOT);
             if (!status.equals("ACTIVE") && !status.equals("CLOSED")) {
                 return ResponseEntity.badRequest()
                         .body("Status must be ACTIVE or CLOSED");
             }
             decision.setStatus(DecisionStatus.valueOf(status));
         }
-=======
+
         if (request.getChoiceType() != null && !request.getChoiceType().isBlank()) {
-            String choiceTypeUpper = request.getChoiceType().toUpperCase();
+            String choiceTypeUpper = request.getChoiceType().trim().toUpperCase(Locale.ROOT);
             if (!"SINGLE".equals(choiceTypeUpper) && !"MULTIPLE".equals(choiceTypeUpper)) {
                 return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
             }
-            decision.setChoiceType(choiceTypeUpper);
+            decision.setChoiceType(ChoiceType.valueOf(choiceTypeUpper));
         }
-
-        Decision updatedDecision = decisionRepository.save(decision);
->>>>>>> origin/develop
 
         Decision updatedDecision = decisionRepository.save(decision);
         return ResponseEntity.ok(DecisionResponse.from(

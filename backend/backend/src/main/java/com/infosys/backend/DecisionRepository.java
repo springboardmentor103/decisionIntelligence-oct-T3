@@ -15,15 +15,8 @@ public interface DecisionRepository extends JpaRepository<Decision, Long> {
 
     List<Decision> findByCreatorId(Long creatorId);
 
-<<<<<<< HEAD
-    long countByCommunity_IdAndVisibilityIgnoreCase(Long communityId, String visibility);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select d from Decision d where d.id = :id")
-    Optional<Decision> findByIdForUpdate(@Param("id") Long id);
-
     List<Decision> findAllByOrderByCreatedAtDesc();
-=======
+
     List<Decision> findByCommunity_IdAndVisibilityIgnoreCaseOrderByCreatedAtDesc(
             Long communityId,
             String visibility
@@ -46,5 +39,4 @@ public interface DecisionRepository extends JpaRepository<Decision, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from Decision d where d.id = :id")
     Optional<Decision> findByIdForUpdate(@Param("id") Long id);
->>>>>>> origin/develop
 }

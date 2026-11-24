@@ -1,8 +1,8 @@
 package com.infosys.backend;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -12,12 +12,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Poll and voting endpoints. Every handler takes the current user from the JWT
- * (via UserPrincipal); the voter is never read from the request body.
- */
 @RestController
 @RequestMapping("/api/polls")
+@CrossOrigin(origins = {
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://localhost:5175"
+})
 public class VoteController {
 
     private final VoteService voteService;
@@ -43,7 +44,7 @@ public class VoteController {
                                                  @AuthenticationPrincipal UserPrincipal principal) {
         List<Long> optionIds = request != null ? request.optionIds() : null;
         VoteResponse response = voteService.castVote(pollId, currentUserId(principal), optionIds);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{pollId}/results")
