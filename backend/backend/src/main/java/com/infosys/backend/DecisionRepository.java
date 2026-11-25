@@ -1,5 +1,6 @@
 package com.infosys.backend;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +25,12 @@ public interface DecisionRepository extends JpaRepository<Decision, Long> {
 
     List<Decision> findByVisibilityIgnoreCaseOrderByCreatedAtDesc(
             String visibility
+    );
+
+    List<Decision> findByStatusAndDeadlineBetween(
+            DecisionStatus status,
+            LocalDateTime start,
+            LocalDateTime end
     );
 
     long countByCommunity_IdAndVisibilityIgnoreCase(
