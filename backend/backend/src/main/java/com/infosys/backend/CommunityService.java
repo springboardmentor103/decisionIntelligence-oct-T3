@@ -198,7 +198,8 @@ public class CommunityService {
             );
         }
 
-        User user = userRepository.findByEmail(authentication.getName())
+        String email = authentication.getName();
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED,
                         "Authenticated user not found"
@@ -236,12 +237,8 @@ public class CommunityService {
             );
         }
 
-        return voteRepository
-                .findAllByDecision_IdAndUser_IdOrderByIdAsc(
-                        decisionId, user.getId())
-                .stream()
-                .map(vote -> vote.getOption().getId())
-                .toList();
+        // Delegate to VoteService so the same voting rules apply across endpoints.
+        return voteService.getMyVote(user.getId(), decisionId).optionIds();
     }
 
     private CommunityDTO mapToCommunityDTO(Community community) {
@@ -272,7 +269,8 @@ public class CommunityService {
         dto.setId(d.getId());
         dto.setTitle(d.getTitle());
         dto.setDescription(d.getDescription());
-        dto.setStatus(d.getStatus().name());
+        // Null-safe status (develop fix) keeps community listings working for legacy rows.
+        dto.setStatus(d.getStatus() != null ? d.getStatus().name() : "ACTIVE");
         dto.setIsPublic("PUBLIC".equalsIgnoreCase(d.getVisibility()));
         dto.setDeadline(d.getDeadline());
         dto.setCreatedAt(d.getCreatedAt());

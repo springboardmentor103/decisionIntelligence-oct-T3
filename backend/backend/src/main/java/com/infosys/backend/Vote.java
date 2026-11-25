@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
@@ -66,6 +65,13 @@ public class Vote {
         this.user = user;
         this.decision = decision;
         this.option = option;
+    }
+
+    // Convenience constructor used by develop's decision/vote flow.
+    public Vote(Decision decision, DecisionOption option, User user) {
+        this.decision = decision;
+        this.option = option;
+        this.user = user;
     }
 
     @PrePersist

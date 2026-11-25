@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
@@ -21,12 +20,10 @@ public class VoteService {
     private final VoteRepository voteRepository;
     private final UserRepository userRepository;
 
-    public VoteService(
-            DecisionRepository decisionRepository,
-            DecisionOptionRepository optionRepository,
-            VoteRepository voteRepository,
-            UserRepository userRepository) {
-
+    public VoteService(DecisionRepository decisionRepository,
+                       DecisionOptionRepository optionRepository,
+                       VoteRepository voteRepository,
+                       UserRepository userRepository) {
         this.decisionRepository = decisionRepository;
         this.optionRepository = optionRepository;
         this.voteRepository = voteRepository;
@@ -68,26 +65,23 @@ public class VoteService {
         List<OptionResult> results = options.stream()
                 .map(option -> {
                     long count = counts.getOrDefault(option.getId(), 0L);
-
                     double percentage = totalVotes == 0
                             ? 0.0
                             : Math.round((count * 10000.0) / totalVotes) / 100.0;
-
                     return new OptionResult(
-                            option.getId(),
-                            option.getOptionText(),
-                            count,
-                            percentage);
+                            option.getId(), option.getOptionText(), count, percentage);
                 })
                 .toList();
 
         return new ResultsResponse(
-                decision.getId(),
-                decision.getTitle(),
-                totalVotes,
-                results);
+                decision.getId(), decision.getTitle(), totalVotes, results);
     }
 
+    /**
+     * Casts one submission for the poll. The decision row is locked so the
+     * "already voted" check and the inserts cannot interleave with another
+     * submission from the same user.
+     */
     @Transactional
     public VoteResponse castVote(
             Long pollId, Long userId, List<Long> optionIds) {
@@ -96,16 +90,13 @@ public class VoteService {
                 .orElseThrow(() -> ApiException.notFound("Poll not found"));
 
         ensureVotingOpen(decision);
-
         List<Long> selectedOptionIds = normalizeOptionIds(optionIds);
 
         List<DecisionOption> options =
                 optionRepository.findByDecisionIdOrderByIdAsc(pollId);
-
         Map<Long, DecisionOption> optionsById = options.stream()
                 .collect(Collectors.toMap(
-                        DecisionOption::getId,
-                        option -> option));
+                        DecisionOption::getId, option -> option));
 
         for (Long optionId : selectedOptionIds) {
             if (!optionsById.containsKey(optionId)) {
@@ -114,15 +105,16 @@ public class VoteService {
             }
         }
 
-        if (decision.getChoiceType() == ChoiceType.SINGLE
-                && selectedOptionIds.size() != 1) {
+        ChoiceType choiceType = decision.getChoiceType() == null
+                ? ChoiceType.SINGLE
+                : decision.getChoiceType();
+        if (choiceType == ChoiceType.SINGLE && selectedOptionIds.size() != 1) {
             throw ApiException.badRequest(
                     "Single-choice polls accept exactly one option");
         }
 
-        if (voteRepository.existsByDecisionIdAndUserId(pollId, userId)) {
-            throw ApiException.conflict(
-                    "You have already voted on this poll");
+        if (voteRepository.existsByDecision_IdAndUser_Id(pollId, userId)) {
+            throw ApiException.conflict("You have already voted on this poll");
         }
 
         User user = userRepository.findById(userId)
@@ -130,20 +122,17 @@ public class VoteService {
 
         for (Long optionId : selectedOptionIds) {
             DecisionOption option = optionsById.get(optionId);
-
             voteRepository.save(new Vote(user, decision, option));
             option.incrementVoteCount();
+            optionRepository.save(option);
         }
 
         return new VoteResponse(
-                "Vote submitted successfully",
-                pollId,
-                true);
+                "Vote submitted successfully", pollId, true);
     }
 
     @Transactional(readOnly = true)
     public MyVoteDTO getMyVote(Long userId, Long decisionId) {
-
         userRepository.findById(userId)
                 .orElseThrow(() -> ApiException.unauthorized("Unauthorized"));
 
@@ -151,7 +140,6 @@ public class VoteService {
 
         List<Vote> votes =
                 voteRepository.findByDecision_IdAndUser_Id(decisionId, userId);
-
         List<Long> optionIds = votes.stream()
                 .map(vote -> vote.getOption().getId())
                 .toList();
@@ -188,17 +176,14 @@ public class VoteService {
         }
 
         Set<Long> unique = new LinkedHashSet<>(optionIds);
-
         if (unique.size() != optionIds.size()) {
-            throw ApiException.badRequest(
-                    "optionIds must not contain duplicates");
+            throw ApiException.badRequest("optionIds must not contain duplicates");
         }
 
         return new ArrayList<>(unique);
     }
 
     private PollResponse toPollResponse(Decision decision, Long userId) {
-
         List<OptionResponse> options =
                 optionRepository.findByDecisionIdOrderByIdAsc(decision.getId())
                         .stream()
@@ -209,7 +194,7 @@ public class VoteService {
                         .toList();
 
         boolean hasVoted = userId != null
-                && voteRepository.existsByDecisionIdAndUserId(
+                && voteRepository.existsByDecision_IdAndUser_Id(
                         decision.getId(), userId);
 
         return new PollResponse(

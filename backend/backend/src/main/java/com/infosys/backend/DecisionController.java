@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.util.ArrayList;
@@ -88,12 +87,16 @@ public class DecisionController {
             return ResponseEntity.status(401).body("Authenticated user was not found");
         }
 
-        Category category = request.getCategoryId() != null
-                ? categoryRepository.findById(request.getCategoryId()).orElse(null)
-                : request.getCategory() == null
-                        ? null
-                        : categoryRepository.findByNameIgnoreCase(request.getCategory())
-                                .orElse(null);
+        // Develop's category auto-creation keeps name-based poll creation working
+        // while still honouring an explicit categoryId when supplied.
+        Category category = null;
+        if (request.getCategoryId() != null) {
+            category = categoryRepository.findById(request.getCategoryId()).orElse(null);
+        } else if (request.getCategory() != null && !request.getCategory().isBlank()) {
+            String categoryName = request.getCategory().trim();
+            category = categoryRepository.findByNameIgnoreCase(categoryName)
+                    .orElseGet(() -> categoryRepository.save(new Category(categoryName)));
+        }
 
         if (category == null) {
             return ResponseEntity.badRequest().body("A valid category is required");
@@ -121,7 +124,7 @@ public class DecisionController {
         String choiceType = request.getChoiceType();
 
         if (choiceType == null || choiceType.isBlank()) {
-            choiceType = "SINGLE";
+            choiceType = ChoiceType.SINGLE.name();
         }
 
         try {
@@ -253,25 +256,25 @@ public class DecisionController {
         if (request.getChoiceType() != null
                 && !request.getChoiceType().isBlank()) {
 
-            try {
-                decision.setChoiceType(
-                        ChoiceType.valueOf(
-                                request.getChoiceType().trim().toUpperCase(Locale.ROOT)));
-            } catch (IllegalArgumentException exception) {
+            String choiceTypeUpper =
+                    request.getChoiceType().trim().toUpperCase(Locale.ROOT);
+
+            if (!"SINGLE".equals(choiceTypeUpper)
+                    && !"MULTIPLE".equals(choiceTypeUpper)) {
                 return ResponseEntity.badRequest()
                         .body("Choice type must be SINGLE or MULTIPLE");
             }
+
+            decision.setChoiceType(ChoiceType.valueOf(choiceTypeUpper));
         }
 
         if (request.getStatus() != null && !request.getStatus().isBlank()) {
-            try {
-                decision.setStatus(
-                        DecisionStatus.valueOf(
-                                request.getStatus().trim().toUpperCase(Locale.ROOT)));
-            } catch (IllegalArgumentException exception) {
+            String status = request.getStatus().trim().toUpperCase(Locale.ROOT);
+            if (!status.equals("ACTIVE") && !status.equals("CLOSED")) {
                 return ResponseEntity.badRequest()
-                        .body("Status must be ACTIVE, CLOSED or ARCHIVED");
+                        .body("Status must be ACTIVE or CLOSED");
             }
+            decision.setStatus(DecisionStatus.valueOf(status));
         }
 
         Decision updatedDecision = decisionRepository.save(decision);

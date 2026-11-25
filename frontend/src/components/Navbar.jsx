@@ -1,6 +1,8 @@
+
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ThemeToggle from './ThemeToggle';
+import NotificationBell from './NotificationBell';
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -31,12 +33,12 @@ const Navbar = () => {
       <div className="flex min-h-16 items-center justify-between gap-2">
         <div
           onClick={() => navigate('/dashboard')}
-          className="flex min-h-[44px] shrink-0 cursor-pointer items-center space-x-2.5 group"
+          className="group flex min-h-[44px] shrink-0 cursor-pointer items-center space-x-2.5"
         >
-          <div className="w-8 h-8 rounded-lg bg-amber-400 flex items-center justify-center font-bold text-black text-sm shadow-md shadow-amber-400/20 group-hover:scale-105 transition-transform">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-400 text-sm font-bold text-black shadow-md shadow-amber-400/20 transition-transform group-hover:scale-105">
             ✓
           </div>
-          <span className="text-lg font-bold tracking-tight text-white group-hover:text-amber-400 transition-colors">
+          <span className="text-lg font-bold tracking-tight text-white transition-colors group-hover:text-amber-400">
             DecisionHub
           </span>
         </div>
@@ -44,10 +46,10 @@ const Navbar = () => {
         <nav className="hidden items-center space-x-2 text-sm font-medium lg:flex">
           <button
             onClick={() => navigate('/dashboard')}
-            className={`px-3 py-1.5 rounded-lg flex items-center space-x-2 transition ${
+            className={`flex items-center space-x-2 rounded-lg px-3 py-1.5 transition ${
               isCurrent('/dashboard')
                 ? 'bg-gray-800 text-amber-400'
-                : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
+                : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
             }`}
           >
             <span>⊞</span>
@@ -56,14 +58,26 @@ const Navbar = () => {
 
           <button
             onClick={() => navigate('/communities')}
-            className={`px-3 py-1.5 rounded-lg flex items-center space-x-2 transition ${
+            className={`flex items-center space-x-2 rounded-lg px-3 py-1.5 transition ${
               isCurrent('/communities')
                 ? 'bg-gray-800 text-amber-400'
-                : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
+                : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
             }`}
           >
             <span>👥</span>
             <span>Communities</span>
+          </button>
+
+          <button
+            onClick={() => navigate('/analytics')}
+            className={`px-3 py-1.5 rounded-lg flex items-center space-x-2 transition ${
+              isCurrent('/analytics')
+                ? 'bg-gray-800 text-amber-400'
+                : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
+            }`}
+          >
+            <span>📊</span>
+            <span>Analytics</span>
           </button>
         </nav>
 
@@ -77,6 +91,7 @@ const Navbar = () => {
                 + Create Decision
               </button>
             )}
+
             <div className="flex items-center gap-2.5 border-l border-gray-800 pl-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-400 text-xs font-bold text-black shadow-sm">
                 {userInitials}
@@ -90,11 +105,14 @@ const Navbar = () => {
                 aria-label="Sign out"
                 className="min-h-[44px] min-w-[44px] rounded-lg p-2 text-gray-400 transition hover:bg-gray-800/60 hover:text-red-400"
               >
-                ⏻
+                ⇥
               </button>
             </div>
           </div>
+
+          <NotificationBell />
           <ThemeToggle compact />
+
           <button
             type="button"
             aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -110,25 +128,42 @@ const Navbar = () => {
       {menuOpen && (
         <nav className="grid gap-2 border-t border-gray-800/80 py-3 lg:hidden">
           <button
-            onClick={() => { navigate('/dashboard'); setMenuOpen(false); }}
+            onClick={() => {
+              navigate('/dashboard');
+              setMenuOpen(false);
+            }}
             className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
           >
             Dashboard
           </button>
+
           <button
-            onClick={() => { navigate('/communities'); setMenuOpen(false); }}
+            onClick={() => {
+              navigate('/communities');
+              setMenuOpen(false);
+            }}
             className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
           >
             Communities
           </button>
+          <button
+            onClick={() => { navigate('/analytics'); setMenuOpen(false); }}
+            className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
+          >
+            Analytics
+          </button>
           {!isCurrent('/create-decision') && (
             <button
-              onClick={() => { navigate('/create-decision'); setMenuOpen(false); }}
+              onClick={() => {
+                navigate('/create-decision');
+                setMenuOpen(false);
+              }}
               className="min-h-[44px] rounded-lg bg-amber-400 px-3 text-left text-sm font-bold text-black hover:bg-amber-300"
             >
               + Create Decision
             </button>
           )}
+
           <div className="flex min-h-[44px] items-center justify-between border-t border-gray-800/80 px-3 pt-2">
             <span className="truncate text-sm text-gray-400">{userName}</span>
             <button

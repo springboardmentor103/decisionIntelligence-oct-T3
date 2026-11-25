@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -55,30 +54,22 @@ class ResultServiceTests {
     }
 
     private DecisionOption createOption(Long id, String text) {
-        DecisionOption option = new DecisionOption();
+        DecisionOption option = new DecisionOption(mockDecision, text);
         ReflectionTestUtils.setField(option, "id", id);
-        option.setOptionText(text);
-        option.setDecision(mockDecision);
         return option;
     }
 
     @Test
-    @DisplayName("100 votes: Java 50, Python 30, JavaScript 20")
+    @DisplayName("Case 1: Total votes = 100 (Java: 50, Python: 30, JavaScript: 20) -> 50%, 30%, 20%")
     void testCase1_HundredVotesDistribution() {
-
         DecisionOption javaOption = createOption(101L, "Java");
         DecisionOption pythonOption = createOption(102L, "Python");
         DecisionOption jsOption = createOption(103L, "JavaScript");
 
-        when(decisionRepository.findById(1L))
-                .thenReturn(Optional.of(mockDecision));
-
+        when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
         when(optionRepository.findByDecisionIdOrderByIdAsc(1L))
                 .thenReturn(Arrays.asList(javaOption, pythonOption, jsOption));
-
-        when(voteRepository.countDistinctVotersByDecision_Id(1L))
-                .thenReturn(100L);
-
+        when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(100L);
         when(voteRepository.countByOption_Id(101L)).thenReturn(50L);
         when(voteRepository.countByOption_Id(102L)).thenReturn(30L);
         when(voteRepository.countByOption_Id(103L)).thenReturn(20L);
@@ -106,21 +97,15 @@ class ResultServiceTests {
     }
 
     @Test
-    @DisplayName("10 votes: Java 7, Python 3")
+    @DisplayName("Case 2: Total votes = 10 (Java: 7, Python: 3) -> 70%, 30%")
     void testCase2_TenVotesDistribution() {
-
         DecisionOption javaOption = createOption(201L, "Java");
         DecisionOption pythonOption = createOption(202L, "Python");
 
-        when(decisionRepository.findById(1L))
-                .thenReturn(Optional.of(mockDecision));
-
+        when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
         when(optionRepository.findByDecisionIdOrderByIdAsc(1L))
                 .thenReturn(Arrays.asList(javaOption, pythonOption));
-
-        when(voteRepository.countDistinctVotersByDecision_Id(1L))
-                .thenReturn(10L);
-
+        when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(10L);
         when(voteRepository.countByOption_Id(201L)).thenReturn(7L);
         when(voteRepository.countByOption_Id(202L)).thenReturn(3L);
 
@@ -133,21 +118,15 @@ class ResultServiceTests {
     }
 
     @Test
-    @DisplayName("Zero votes: all option percentages should be zero")
+    @DisplayName("Edge Case: Zero votes -> 0% for all options, no division by zero error")
     void testZeroVotesDistribution() {
-
         DecisionOption optionA = createOption(301L, "Option A");
         DecisionOption optionB = createOption(302L, "Option B");
 
-        when(decisionRepository.findById(1L))
-                .thenReturn(Optional.of(mockDecision));
-
+        when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
         when(optionRepository.findByDecisionIdOrderByIdAsc(1L))
                 .thenReturn(Arrays.asList(optionA, optionB));
-
-        when(voteRepository.countDistinctVotersByDecision_Id(1L))
-                .thenReturn(0L);
-
+        when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(0L);
         when(voteRepository.countByOption_Id(301L)).thenReturn(0L);
         when(voteRepository.countByOption_Id(302L)).thenReturn(0L);
 
@@ -160,14 +139,10 @@ class ResultServiceTests {
     }
 
     @Test
-    @DisplayName("Non-existent decision: should throw ResponseStatusException")
+    @DisplayName("Edge Case: Non-existent decision -> throws ResponseStatusException")
     void testNonExistentDecisionThrowsException() {
+        when(decisionRepository.findById(999L)).thenReturn(Optional.empty());
 
-        when(decisionRepository.findById(999L))
-                .thenReturn(Optional.empty());
-
-        assertThrows(
-                ResponseStatusException.class,
-                () -> resultService.getDecisionResults(999L));
+        assertThrows(ResponseStatusException.class, () -> resultService.getDecisionResults(999L));
     }
 }

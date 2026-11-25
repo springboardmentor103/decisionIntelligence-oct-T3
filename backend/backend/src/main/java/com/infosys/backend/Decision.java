@@ -2,8 +2,8 @@
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import org.hibernate.annotations.SQLRestriction;
@@ -122,7 +122,16 @@ public class Decision {
         this.creator = creator;
     }
 
-    @JsonIgnore
+    @JsonProperty("creatorId")
+    public Long getCreatorId() {
+        return creator == null ? null : creator.getId();
+    }
+
+    @JsonProperty("creatorName")
+    public String getCreatorName() {
+        return creator == null ? null : creator.getName();
+    }
+
     public Community getCommunity() {
         return community;
     }
@@ -168,6 +177,12 @@ public class Decision {
         this.status = status;
     }
 
+    public void setStatus(String statusStr) {
+        if (statusStr != null && !statusStr.isBlank()) {
+            this.status = DecisionStatus.valueOf(statusStr.trim().toUpperCase(Locale.ROOT));
+        }
+    }
+
     public boolean isFlagged() {
         return flagged;
     }
@@ -190,6 +205,12 @@ public class Decision {
 
     public void setChoiceType(ChoiceType choiceType) {
         this.choiceType = choiceType;
+    }
+
+    public void setChoiceType(String choiceTypeStr) {
+        if (choiceTypeStr != null && !choiceTypeStr.isBlank()) {
+            this.choiceType = ChoiceType.valueOf(choiceTypeStr.trim().toUpperCase(Locale.ROOT));
+        }
     }
 
     public LocalDateTime getCreatedAt() {

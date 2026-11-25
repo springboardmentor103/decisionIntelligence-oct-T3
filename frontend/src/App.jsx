@@ -4,6 +4,7 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import CreateDecision from './pages/CreateDecision';
 import Communities from './pages/Communities';
+import Analytics from './pages/Analytics';
 import Poll from './pages/Poll';
 import { ThemeProvider } from './context/ThemeContext';
 
@@ -24,6 +25,9 @@ function App() {
 
           {/* Milestone 2: Surya's Community Browsing */}
           <Route path="/communities" element={<RequireAuth><Communities /></RequireAuth>} />
+
+          {/* Milestone 3: Surya's Analytics & Insights Dashboard */}
+          <Route path="/analytics" element={<RequireAuth><Analytics /></RequireAuth>} />
 
           <Route path="/polls/:id" element={<RequireAuth><Poll /></RequireAuth>} />
           <Route path="/" element={<Navigate to="/login" replace />} />

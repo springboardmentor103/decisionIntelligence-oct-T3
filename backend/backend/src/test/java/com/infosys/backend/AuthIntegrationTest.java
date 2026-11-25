@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import com.jayway.jsonpath.JsonPath;
@@ -35,7 +34,6 @@ class AuthIntegrationTest {
 
     @Test
     void registrationNormalizesEmailHashesPasswordAndReturnsJwt() throws Exception {
-
         MvcResult registerResult = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -47,12 +45,10 @@ class AuthIntegrationTest {
 
         String registrationToken = JsonPath.read(
                 registerResult.getResponse().getContentAsString(), "$.token");
-
         assertThat(registrationToken).isNotBlank();
         assertThat(registrationToken.split("\\.")).hasSize(3);
 
         User saved = userRepository.findByEmail("newuser@test.com").orElseThrow();
-
         assertThat(saved.getPassword()).isNotEqualTo(" secret123 ");
         assertThat(saved.getPassword()).startsWith("$2");
         assertThat(passwordEncoder.matches(" secret123 ", saved.getPassword())).isTrue();
@@ -68,16 +64,43 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.user.role").value("ROLE_USER"))
                 .andReturn();
 
-        String token = JsonPath.read(
-                loginResult.getResponse().getContentAsString(), "$.token");
+        String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.token");
+        assertThat(token).isNotBlank();
+        assertThat(token.split("\\.")).hasSize(3);
+    }
 
+    @Test
+    void registerHashesPasswordAndLoginIssuesRealJwt() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"New User","email":"newuser@test.com","password":"secret123"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.message").value("User registered successfully"));
+
+        User saved = userRepository.findByEmail("newuser@test.com").orElseThrow();
+        assertThat(saved.getPassword()).isNotEqualTo("secret123");
+        assertThat(saved.getPassword()).startsWith("$2");
+        assertThat(passwordEncoder.matches("secret123", saved.getPassword())).isTrue();
+
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"newuser@test.com","password":"secret123"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.name").value("New User"))
+                .andExpect(jsonPath("$.user.email").value("newuser@test.com"))
+                .andReturn();
+
+        String token = JsonPath.read(loginResult.getResponse().getContentAsString(), "$.token");
         assertThat(token).isNotBlank();
         assertThat(token.split("\\.")).hasSize(3);
     }
 
     @Test
     void loginWithWrongPasswordReturns401() throws Exception {
-
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

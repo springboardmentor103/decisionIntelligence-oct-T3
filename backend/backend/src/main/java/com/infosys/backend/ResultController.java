@@ -49,7 +49,7 @@ public class ResultController {
             @RequestBody VoteRequest request,
             Authentication authentication) {
 
-        if (authentication == null) {
+        if (authentication == null || !authentication.isAuthenticated()) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Please log in to vote"
@@ -101,7 +101,7 @@ public class ResultController {
             @PathVariable Long decisionId,
             Authentication authentication) {
 
-        if (authentication == null) {
+        if (authentication == null || !authentication.isAuthenticated()) {
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Please log in to view your vote"

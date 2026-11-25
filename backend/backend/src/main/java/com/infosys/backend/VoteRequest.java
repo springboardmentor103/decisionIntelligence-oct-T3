@@ -1,11 +1,10 @@
-
 package com.infosys.backend;
 
 import java.util.List;
 
 /**
- * Voting request.
- * Accepts either optionIds or the legacy single optionId.
+ * Voting request. Accepts either {@code optionIds} (one or more options) or the
+ * legacy single {@code optionId}. Providing both is rejected with 400.
  */
 public class VoteRequest {
 
@@ -13,6 +12,10 @@ public class VoteRequest {
     private Long optionId;
 
     public VoteRequest() {
+    }
+
+    public VoteRequest(List<Long> optionIds) {
+        this.optionIds = optionIds;
     }
 
     public List<Long> getOptionIds() {

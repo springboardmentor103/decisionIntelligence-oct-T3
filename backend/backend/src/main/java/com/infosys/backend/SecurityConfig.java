@@ -1,4 +1,3 @@
-
 package com.infosys.backend;
 
 import java.util.List;
@@ -28,115 +27,63 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public SecurityConfig(
-            JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
-
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-            .cors(cors ->
-                cors.configurationSource(corsConfigurationSource())
-            )
-
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.disable())
-
             .sessionManagement(session ->
-                session.sessionCreationPolicy(
-                    SessionCreationPolicy.STATELESS
-                )
-            )
-
-            .exceptionHandling(exception ->
-                exception.authenticationEntryPoint(
-                    (request, response, authException) -> {
-                        response.setContentType("application/json");
-                        response.setStatus(
-                            HttpServletResponse.SC_UNAUTHORIZED
-                        );
-                        response.getWriter().write(
-                            "{\"message\":\"Unauthorized\"}"
-                        );
-                    }
-                )
-            )
-
+                session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .exceptionHandling(exception -> exception.authenticationEntryPoint(
+                (request, response, authException) -> {
+                    response.setContentType("application/json");
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.getWriter().write("{\"message\":\"Unauthorized\"}");
+                }))
             .authorizeHttpRequests(auth -> auth
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                .dispatcherTypeMatchers(
-                    DispatcherType.ERROR
-                ).permitAll()
-
-                .requestMatchers(
-                    HttpMethod.OPTIONS, "/**"
-                ).permitAll()
-
-                // Public endpoints
+                // Public browsing, auth, H2 console and analytics endpoints.
                 .requestMatchers(
                     "/api/auth/**",
                     "/h2-console/**",
                     "/api/categories/**",
                     "/api/communities/**",
                     "/api/decisions/public/**",
-                    "/api/decisions/*/results"
+                    "/api/decisions/*/results",
+                    "/api/analytics/**"
                 ).permitAll()
 
-                // All other endpoints require authentication
-                .anyRequest().authenticated()
-            )
-
-            .headers(headers ->
-                headers.frameOptions(frame -> frame.disable())
-            )
-
-            .addFilterBefore(
-                jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class
-            );
+                // Comments, reports, moderation/admin APIs, notifications,
+                // feedback and voting all require an authenticated user; role
+                // checks for moderation are enforced by ModerationAuthorization.
+                .anyRequest().authenticated())
+            .headers(headers -> headers.frameOptions(frame -> frame.disable()))
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-
-        CorsConfiguration configuration =
-                new CorsConfiguration();
-
-        configuration.setAllowedOrigins(List.of(
-            "http://localhost:5173",
-            "http://localhost:5174",
-            "http://localhost:5175"
-        ));
-
-        configuration.setAllowedMethods(List.of(
-            "GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"
-        ));
-
-        configuration.setAllowedHeaders(List.of(
-            "Authorization",
-            "Content-Type",
-            "Accept",
-            "X-Requested-With",
-            "Origin"
-        ));
-
-        configuration.setExposedHeaders(
-            List.of("Authorization")
-        );
-
+        CorsConfiguration configuration = new CorsConfiguration();
+        // Broad origin patterns support the configurable frontend URL
+        // (VITE_API_BASE_URL) as well as the local dev ports.
+        configuration.setAllowedOriginPatterns(List.of("*"));
+        configuration.setAllowedMethods(
+            List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
+        configuration.setAllowedHeaders(
+            List.of("Authorization", "Content-Type", "Accept", "X-Requested-With", "Origin"));
+        configuration.setExposedHeaders(List.of("Authorization"));
         configuration.setAllowCredentials(true);
 
-        UrlBasedCorsConfigurationSource source =
-                new UrlBasedCorsConfigurationSource();
-
-        source.registerCorsConfiguration(
-            "/**", configuration
-        );
-
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
         return source;
     }
 
@@ -147,9 +94,7 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationManager authenticationManager(
-            AuthenticationConfiguration configuration)
-            throws Exception {
-
+            AuthenticationConfiguration configuration) throws Exception {
         return configuration.getAuthenticationManager();
     }
 }
