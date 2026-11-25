@@ -7,6 +7,30 @@ import {
 } from '../services/api';
 import NotificationDropdown from './NotificationDropdown';
 
+const fetchFormattedNotifications = async () => {
+  const response = await fetchNotifications();
+
+  return (response.data || []).map((item) => ({
+    id: item.id,
+    type: item.type || 'ACTIVITY',
+    title: item.title || 'New activity',
+    desc: item.message || '',
+    time: item.createdAt
+      ? new Date(item.createdAt).toLocaleString()
+      : '',
+    icon:
+      item.type === 'COMMENT' ? '💬'
+        : item.type === 'REPLY' ? '↩️'
+          : item.type === 'DEADLINE' ? '⏰'
+            : item.type === 'VOTE_MILESTONE' ? '📊'
+              : '🔔',
+    read: item.read,
+  }));
+};
+
+const notificationErrorMessage = (err) =>
+  err.response?.data?.message || 'Unable to load notifications.';
+
 const NotificationBell = () => {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -14,44 +38,31 @@ const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [markingNotification, setMarkingNotification] = useState({});
 
-  const loadNotifications = useCallback(async () => {
+  const refreshNotifications = useCallback(async () => {
+    setLoading(true);
+    setError('');
+
     try {
-      setLoading(true);
-      setError('');
-
-      const response = await fetchNotifications();
-
-      const formattedNotifications = (response.data || []).map((item) => ({
-        id: item.id,
-        type: item.type || 'ACTIVITY',
-        title: item.title || 'New activity',
-        desc: item.message || '',
-        time: item.createdAt
-          ? new Date(item.createdAt).toLocaleString()
-          : '',
-        icon:
-          item.type === 'COMMENT' ? '💬'
-            : item.type === 'REPLY' ? '↩️'
-              : item.type === 'DEADLINE' ? '⏰'
-                : item.type === 'VOTE_MILESTONE' ? '📊'
-                  : '🔔',
-        read: item.read,
-      }));
-
-      setNotifications(formattedNotifications);
+      setNotifications(await fetchFormattedNotifications());
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        'Unable to load notifications.'
-      );
+      setError(notificationErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+    fetchFormattedNotifications()
+      .then((items) => {
+        setNotifications(items);
+        setError('');
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(notificationErrorMessage(err));
+        setLoading(false);
+      });
+  }, []);
 
   const unreadCount = notifications.filter(
     (item) => !item.read
@@ -62,7 +73,7 @@ const NotificationBell = () => {
     setIsOpen(nextOpen);
 
     if (nextOpen) {
-      loadNotifications();
+      refreshNotifications();
     }
   };
 

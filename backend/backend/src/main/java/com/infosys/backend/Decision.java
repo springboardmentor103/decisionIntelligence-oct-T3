@@ -1,10 +1,12 @@
+
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+
+import org.hibernate.annotations.SQLRestriction;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -21,6 +23,8 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "decisions")
+// Soft-deleted polls stay in storage for audit/history but are never returned by queries.
+@SQLRestriction("is_deleted = false")
 public class Decision {
 
     @Id
@@ -53,6 +57,12 @@ public class Decision {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private DecisionStatus status = DecisionStatus.ACTIVE;
+
+    @Column(name = "is_flagged", nullable = false)
+    private boolean flagged = false;
+
+    @Column(name = "is_deleted", nullable = false)
+    private boolean deleted = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "choice_type", nullable = false, length = 20)
@@ -171,6 +181,22 @@ public class Decision {
         if (statusStr != null && !statusStr.isBlank()) {
             this.status = DecisionStatus.valueOf(statusStr.trim().toUpperCase(Locale.ROOT));
         }
+    }
+
+    public boolean isFlagged() {
+        return flagged;
+    }
+
+    public void setFlagged(boolean flagged) {
+        this.flagged = flagged;
+    }
+
+    public boolean isDeleted() {
+        return deleted;
+    }
+
+    public void setDeleted(boolean deleted) {
+        this.deleted = deleted;
     }
 
     public ChoiceType getChoiceType() {

@@ -3,9 +3,12 @@ package com.infosys.backend;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +25,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/decisions")
 @CrossOrigin(origins = {
-    "http://localhost:5173",
-    "http://localhost:5174",
-    "http://localhost:5175"
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://localhost:5175"
 })
 public class DecisionController {
 
@@ -44,12 +47,14 @@ public class DecisionController {
     private DecisionOptionRepository optionRepository;
 
     @GetMapping
+    @Transactional(readOnly = true)
     public ResponseEntity<List<DecisionResponse>> getDecisions() {
         List<DecisionResponse> decisions = decisionRepository.findAll().stream()
                 .map(decision -> DecisionResponse.from(
                         decision,
                         optionRepository.findByDecisionIdOrderByIdAsc(decision.getId())))
                 .toList();
+
         return ResponseEntity.ok(decisions);
     }
 
@@ -75,17 +80,22 @@ public class DecisionController {
             return ResponseEntity.status(401).body("Authentication is required");
         }
 
-        User creator = userRepository.findByEmail(authenticatedUser.getUsername()).orElse(null);
+        User creator = userRepository.findByEmail(authenticatedUser.getUsername())
+                .orElse(null);
+
         if (creator == null) {
             return ResponseEntity.status(401).body("Authenticated user was not found");
         }
 
+        // Develop's category auto-creation keeps name-based poll creation working
+        // while still honouring an explicit categoryId when supplied.
         Category category = null;
         if (request.getCategoryId() != null) {
             category = categoryRepository.findById(request.getCategoryId()).orElse(null);
         } else if (request.getCategory() != null && !request.getCategory().isBlank()) {
-            category = categoryRepository.findByNameIgnoreCase(request.getCategory().trim())
-                    .orElseGet(() -> categoryRepository.save(new Category(request.getCategory().trim())));
+            String categoryName = request.getCategory().trim();
+            category = categoryRepository.findByNameIgnoreCase(categoryName)
+                    .orElseGet(() -> categoryRepository.save(new Category(categoryName)));
         }
 
         if (category == null) {
@@ -95,7 +105,8 @@ public class DecisionController {
         Community community = null;
 
         if (request.getCommunityId() != null) {
-            community = communityRepository.findById(request.getCommunityId()).orElse(null);
+            community = communityRepository.findById(request.getCommunityId())
+                    .orElse(null);
 
             if (community == null) {
                 return ResponseEntity.badRequest().body("Community not found");
@@ -110,19 +121,23 @@ public class DecisionController {
         decision.setCommunity(community);
         decision.setCategory(category);
 
-        if (request.getChoiceType() != null && !request.getChoiceType().isBlank()) {
-            try {
-                decision.setChoiceType(ChoiceType.valueOf(
-                        request.getChoiceType().trim().toUpperCase(Locale.ROOT)));
-            } catch (IllegalArgumentException exception) {
-                return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
-            }
-        } else {
-            decision.setChoiceType(ChoiceType.SINGLE);
+        String choiceType = request.getChoiceType();
+
+        if (choiceType == null || choiceType.isBlank()) {
+            choiceType = ChoiceType.SINGLE.name();
+        }
+
+        try {
+            decision.setChoiceType(
+                    ChoiceType.valueOf(choiceType.trim().toUpperCase(Locale.ROOT)));
+        } catch (IllegalArgumentException exception) {
+            return ResponseEntity.badRequest()
+                    .body("Choice type must be SINGLE or MULTIPLE");
         }
 
         if (request.getVisibility() != null) {
-            String visibility = request.getVisibility().toUpperCase(Locale.ROOT);
+            String visibility = request.getVisibility()
+                    .trim().toUpperCase(Locale.ROOT);
 
             if (!visibility.equals("PUBLIC") && !visibility.equals("PRIVATE")) {
                 return ResponseEntity.badRequest()
@@ -135,16 +150,22 @@ public class DecisionController {
         decision.setDeadline(request.getDeadline());
 
         Decision savedDecision = decisionRepository.save(decision);
+
         List<DecisionOption> options = new ArrayList<>();
+
         for (OptionRequest optionRequest : request.getOptions()) {
-            options.add(new DecisionOption(savedDecision, optionRequest.getOptionText().trim()));
+            options.add(new DecisionOption(
+                    savedDecision,
+                    optionRequest.getOptionText().trim()));
         }
+
         List<DecisionOption> savedOptions = optionRepository.saveAll(options);
 
         return ResponseEntity.ok(DecisionResponse.from(savedDecision, savedOptions));
     }
 
     @GetMapping("/{id}")
+    @Transactional(readOnly = true)
     public ResponseEntity<DecisionResponse> getDecision(@PathVariable Long id) {
         return decisionRepository.findById(id)
                 .map(decision -> ResponseEntity.ok(DecisionResponse.from(
@@ -154,12 +175,16 @@ public class DecisionController {
     }
 
     @GetMapping("/user/{userId}")
-    public ResponseEntity<List<DecisionResponse>> getUserDecisions(@PathVariable Long userId) {
+    @Transactional(readOnly = true)
+    public ResponseEntity<List<DecisionResponse>> getUserDecisions(
+            @PathVariable Long userId) {
+
         List<DecisionResponse> decisions = decisionRepository.findByCreatorId(userId).stream()
                 .map(decision -> DecisionResponse.from(
                         decision,
                         optionRepository.findByDecisionIdOrderByIdAsc(decision.getId())))
                 .toList();
+
         return ResponseEntity.ok(decisions);
     }
 
@@ -189,7 +214,6 @@ public class DecisionController {
         }
 
         if (request.getCommunityId() != null) {
-
             Community community = communityRepository
                     .findById(request.getCommunityId())
                     .orElse(null);
@@ -202,7 +226,6 @@ public class DecisionController {
         }
 
         if (request.getCategoryId() != null) {
-
             Category category = categoryRepository
                     .findById(request.getCategoryId())
                     .orElse(null);
@@ -215,7 +238,8 @@ public class DecisionController {
         }
 
         if (request.getVisibility() != null) {
-            String visibility = request.getVisibility().toUpperCase(Locale.ROOT);
+            String visibility = request.getVisibility()
+                    .trim().toUpperCase(Locale.ROOT);
 
             if (!visibility.equals("PUBLIC") && !visibility.equals("PRIVATE")) {
                 return ResponseEntity.badRequest()
@@ -229,6 +253,21 @@ public class DecisionController {
             decision.setDeadline(request.getDeadline());
         }
 
+        if (request.getChoiceType() != null
+                && !request.getChoiceType().isBlank()) {
+
+            String choiceTypeUpper =
+                    request.getChoiceType().trim().toUpperCase(Locale.ROOT);
+
+            if (!"SINGLE".equals(choiceTypeUpper)
+                    && !"MULTIPLE".equals(choiceTypeUpper)) {
+                return ResponseEntity.badRequest()
+                        .body("Choice type must be SINGLE or MULTIPLE");
+            }
+
+            decision.setChoiceType(ChoiceType.valueOf(choiceTypeUpper));
+        }
+
         if (request.getStatus() != null && !request.getStatus().isBlank()) {
             String status = request.getStatus().trim().toUpperCase(Locale.ROOT);
             if (!status.equals("ACTIVE") && !status.equals("CLOSED")) {
@@ -238,15 +277,8 @@ public class DecisionController {
             decision.setStatus(DecisionStatus.valueOf(status));
         }
 
-        if (request.getChoiceType() != null && !request.getChoiceType().isBlank()) {
-            String choiceTypeUpper = request.getChoiceType().trim().toUpperCase(Locale.ROOT);
-            if (!"SINGLE".equals(choiceTypeUpper) && !"MULTIPLE".equals(choiceTypeUpper)) {
-                return ResponseEntity.badRequest().body("Choice type must be SINGLE or MULTIPLE");
-            }
-            decision.setChoiceType(ChoiceType.valueOf(choiceTypeUpper));
-        }
-
         Decision updatedDecision = decisionRepository.save(decision);
+
         return ResponseEntity.ok(DecisionResponse.from(
                 updatedDecision,
                 optionRepository.findByDecisionIdOrderByIdAsc(updatedDecision.getId())));
@@ -254,15 +286,43 @@ public class DecisionController {
 
     @DeleteMapping("/{id}")
     @Transactional
-    public ResponseEntity<?> deleteDecision(@PathVariable Long id) {
+    public ResponseEntity<?> deleteDecision(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails authenticatedUser) {
 
-        if (!decisionRepository.existsById(id)) {
+        if (authenticatedUser == null) {
+            return ResponseEntity.status(401)
+                    .body(Map.of("message", "Authentication is required"));
+        }
+
+        Decision decision = decisionRepository.findById(id).orElse(null);
+
+        if (decision == null) {
             return ResponseEntity.notFound().build();
         }
 
-        optionRepository.deleteAll(optionRepository.findByDecisionIdOrderByIdAsc(id));
-        decisionRepository.deleteById(id);
+        Long currentUserId = authenticatedUser instanceof UserPrincipal principal
+                ? principal.getId()
+                : null;
 
-        return ResponseEntity.ok("Decision deleted successfully");
+        boolean admin = authenticatedUser.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_ADMIN"::equals);
+
+        boolean creator = currentUserId != null
+                && decision.getCreator() != null
+                && Objects.equals(decision.getCreator().getId(), currentUserId);
+
+        if (!creator && !admin) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "message",
+                    "Only the poll creator or an administrator can delete this poll"));
+        }
+
+        // Soft delete: votes, options, comments and reports stay intact.
+        decision.setDeleted(true);
+        decisionRepository.save(decision);
+
+        return ResponseEntity.ok(Map.of("message", "Poll deleted successfully"));
     }
 }

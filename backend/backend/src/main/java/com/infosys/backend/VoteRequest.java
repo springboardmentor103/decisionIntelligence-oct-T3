@@ -3,8 +3,8 @@ package com.infosys.backend;
 import java.util.List;
 
 /**
- * Voting request. Accepts either optionIds (one or more options) or the
- * legacy single optionId. Providing both is rejected with 400.
+ * Voting request. Accepts either {@code optionIds} (one or more options) or the
+ * legacy single {@code optionId}. Providing both is rejected with 400.
  */
 public class VoteRequest {
 
@@ -34,7 +34,7 @@ public class VoteRequest {
         this.optionId = optionId;
     }
 
-    // Record compatibility helper
+    // Compatibility with code that previously used a Java record.
     public List<Long> optionIds() {
         return optionIds;
     }
