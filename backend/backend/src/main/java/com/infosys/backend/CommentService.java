@@ -22,17 +22,20 @@ public class CommentService {
     private final DecisionRepository decisionRepository;
     private final UserRepository userRepository;
     private final ModerationAuthorization moderationAuthorization;
+    private final NotificationService notificationService;
 
     public CommentService(
             CommentRepository commentRepository,
             DecisionRepository decisionRepository,
             UserRepository userRepository,
-            ModerationAuthorization moderationAuthorization) {
+            ModerationAuthorization moderationAuthorization,
+            NotificationService notificationService) {
 
         this.commentRepository = commentRepository;
         this.decisionRepository = decisionRepository;
         this.userRepository = userRepository;
         this.moderationAuthorization = moderationAuthorization;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -79,6 +82,31 @@ public class CommentService {
 
         Comment comment = commentRepository.save(
                 new Comment(decision, author, parent, content));
+
+        if (parent == null) {
+            User decisionCreator = decision.getCreator();
+            if (decisionCreator != null
+                    && !Objects.equals(decisionCreator.getId(), author.getId())) {
+                notificationService.createNotification(
+                        decisionCreator.getId(),
+                        decision,
+                        "New comment on your decision",
+                        author.getName() + " commented on \"" + decision.getTitle() + "\".",
+                        NotificationType.COMMENT);
+            }
+        } else {
+            User parentAuthor = parent.getAuthor();
+            if (parentAuthor != null
+                    && !Objects.equals(parentAuthor.getId(), author.getId())) {
+                notificationService.createNotification(
+                        parentAuthor.getId(),
+                        decision,
+                        "New reply to your comment",
+                        author.getName() + " replied to your comment on \""
+                                + decision.getTitle() + "\".",
+                        NotificationType.REPLY);
+            }
+        }
 
         return toResponse(comment);
     }

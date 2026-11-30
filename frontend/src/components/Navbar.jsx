@@ -79,6 +79,18 @@ const Navbar = () => {
             <span>📊</span>
             <span>Analytics</span>
           </button>
+
+          <button
+            onClick={() => navigate('/feedback')}
+            className={`flex items-center space-x-2 rounded-lg px-3 py-1.5 transition ${
+              isCurrent('/feedback')
+                ? 'bg-gray-800 text-amber-400'
+                : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
+            }`}
+          >
+            <span>✉</span>
+            <span>Feedback</span>
+          </button>
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -151,6 +163,12 @@ const Navbar = () => {
             className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
           >
             Analytics
+          </button>
+          <button
+            onClick={() => { navigate('/feedback'); setMenuOpen(false); }}
+            className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
+          >
+            Feedback
           </button>
           {!isCurrent('/create-decision') && (
             <button

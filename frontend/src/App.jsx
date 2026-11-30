@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard';
 import CreateDecision from './pages/CreateDecision';
 import Communities from './pages/Communities';
 import Analytics from './pages/Analytics';
+import Feedback from './pages/Feedback';
 import Poll from './pages/Poll';
 import { ThemeProvider } from './context/ThemeContext';
 
@@ -28,6 +29,9 @@ function App() {
 
           {/* Milestone 3: Surya's Analytics & Insights Dashboard */}
           <Route path="/analytics" element={<RequireAuth><Analytics /></RequireAuth>} />
+
+          {/* Milestone 3: Feedback workflow */}
+          <Route path="/feedback" element={<RequireAuth><Feedback /></RequireAuth>} />
 
           <Route path="/polls/:id" element={<RequireAuth><Poll /></RequireAuth>} />
           <Route path="/" element={<Navigate to="/login" replace />} />

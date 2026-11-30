@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import API from '../services/api';
 import { Link } from 'react-router-dom';
+import Navbar from '../components/Navbar';
 
 const fetchFeedbackList = async () => {
   const response = await API.get('/api/feedback');
@@ -79,8 +80,9 @@ function Feedback() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 dark:bg-[#121212] text-gray-900 dark:text-white p-4 sm:p-8">
-      <div className="max-w-3xl mx-auto">
+    <div className="min-h-screen bg-gray-100 text-gray-900 dark:bg-[#121212] dark:text-white">
+      <Navbar />
+      <div className="mx-auto max-w-3xl p-4 sm:p-8">
 
         <div className="flex items-center justify-between mb-8">
           <div>

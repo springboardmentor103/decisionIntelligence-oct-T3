@@ -1,6 +1,7 @@
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -40,6 +41,12 @@ class VotingIntegrationTest {
 
     @Autowired
     private DecisionOptionRepository optionRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private NotificationService notificationService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -383,5 +390,62 @@ class VotingIntegrationTest {
                         .header("Authorization", bearer(voterToken)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Poll not found"));
+    }
+
+    @Test
+    void voteMilestonesCountDistinctVotersForMultipleChoicePolls() throws Exception {
+        Decision poll = createPoll(
+                ChoiceType.MULTIPLE, DecisionStatus.ACTIVE, LocalDateTime.now().plusDays(1));
+        DecisionOption first = addOption(poll, "Option A");
+        DecisionOption second = addOption(poll, "Option B");
+
+        for (int i = 0; i < 5; i++) {
+            String token = voterToken;
+            if (i > 0) {
+                User voter = userRepository.save(new User(
+                        "Voter " + i,
+                        "voter" + i + "@test.com",
+                        passwordEncoder.encode("password")));
+                token = login(voter.getEmail(), "password");
+            }
+
+            mockMvc.perform(post("/api/polls/{pollId}/votes", poll.getId())
+                            .header("Authorization", bearer(token))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(voteBody(first.getId(), second.getId())))
+                    .andExpect(voteIsAccepted());
+        }
+
+        List<Notification> notifications =
+                notificationRepository.findByUser_IdOrderByCreatedAtDesc(creator.getId());
+
+        assertThat(notifications)
+                .singleElement()
+                .satisfies(notification -> {
+                    assertThat(notification.getType())
+                            .isEqualTo(NotificationType.VOTE_MILESTONE);
+                    assertThat(notification.getTitle())
+                            .isEqualTo("Your poll reached 5 votes");
+                });
+    }
+
+    @Test
+    void deadlineRemindersNotifyPollCreatorOnlyOnce() {
+        createPoll(
+                ChoiceType.SINGLE,
+                DecisionStatus.ACTIVE,
+                LocalDateTime.now().plusHours(12));
+
+        notificationService.sendDeadlineReminders();
+        notificationService.sendDeadlineReminders();
+
+        List<Notification> notifications =
+                notificationRepository.findByUser_IdOrderByCreatedAtDesc(creator.getId());
+
+        assertThat(notifications)
+                .singleElement()
+                .satisfies(notification ->
+                        assertThat(notification.getType())
+                                .isEqualTo(NotificationType.DEADLINE));
     }
 }

@@ -49,16 +49,16 @@ const FeedbackModal = ({ onClose }) => {
       aria-modal="true"
       aria-labelledby="feedback-modal-title"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-gray-700 bg-[#1e1e1e] p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-[#1e1e1e]">
         <div className="mb-5 flex items-center justify-between">
           <div>
             <h2
               id="feedback-modal-title"
-              className="text-xl font-bold text-white"
+              className="text-xl font-bold text-gray-900 dark:text-white"
             >
               Share Your Feedback
             </h2>
-            <p className="mt-1 text-sm text-gray-400">
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
               How was your voting experience?
             </p>
           </div>
@@ -67,14 +67,14 @@ const FeedbackModal = ({ onClose }) => {
             type="button"
             onClick={onClose}
             aria-label="Close feedback modal"
-            className="rounded-lg px-3 py-2 text-gray-400 hover:bg-gray-700 hover:text-white"
+            className="rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
           >
             ✕
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
-          <p className="mb-3 text-sm font-medium text-white">
+          <p className="mb-3 text-sm font-medium text-gray-900 dark:text-white">
             Rate your experience
           </p>
 
@@ -87,7 +87,7 @@ const FeedbackModal = ({ onClose }) => {
                 aria-label={`Rate ${value} out of 5`}
                 aria-pressed={rating === value}
                 className={`text-3xl ${
-                  rating >= value ? 'text-yellow-400' : 'text-gray-600'
+                  rating >= value ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600'
                 }`}
               >
                 ★
@@ -97,7 +97,7 @@ const FeedbackModal = ({ onClose }) => {
 
           <label
             htmlFor="feedback-message"
-            className="mb-2 block text-sm font-medium text-white"
+            className="mb-2 block text-sm font-medium text-gray-900 dark:text-white"
           >
             Your feedback
           </label>
@@ -109,10 +109,10 @@ const FeedbackModal = ({ onClose }) => {
             placeholder="Tell us about your experience..."
             rows={4}
             maxLength={2000}
-            className="w-full rounded-xl border border-gray-700 bg-[#121212] p-4 text-white outline-none focus:ring-2 focus:ring-yellow-400"
+            className="w-full rounded-xl border border-gray-300 bg-gray-50 p-4 text-gray-900 outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-yellow-400 dark:border-gray-700 dark:bg-[#121212] dark:text-white dark:placeholder:text-gray-500"
           />
 
-          <p className="mt-2 text-right text-xs text-gray-500">
+          <p className="mt-2 text-right text-xs text-gray-600 dark:text-gray-500">
             {message.length}/2000 characters
           </p>
 
@@ -132,7 +132,7 @@ const FeedbackModal = ({ onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-gray-700 py-3 text-sm font-semibold text-gray-300 hover:bg-gray-700"
+              className="flex-1 rounded-xl border border-gray-300 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-700"
             >
               Skip
             </button>
