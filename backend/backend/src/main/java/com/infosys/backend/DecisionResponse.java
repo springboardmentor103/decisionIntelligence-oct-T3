@@ -16,6 +16,7 @@ public record DecisionResponse(
         String choiceType,
         LocalDateTime deadline,
         String status,
+        boolean flagged,
         LocalDateTime createdAt,
         List<OptionResponse> options) {
 
@@ -33,6 +34,7 @@ public record DecisionResponse(
                 decision.getChoiceType() == null ? ChoiceType.SINGLE.name() : decision.getChoiceType().name(),
                 decision.getDeadline(),
                 decision.getStatus().name(),
+                decision.isFlagged(),
                 decision.getCreatedAt(),
                 options.stream()
                         .map(option -> new OptionResponse(

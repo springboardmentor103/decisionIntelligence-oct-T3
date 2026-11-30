@@ -3,6 +3,14 @@ import { useEffect, useState } from 'react';
 import API from '../services/api';
 import { Link } from 'react-router-dom';
 
+const fetchFeedbackList = async () => {
+  const response = await API.get('/api/feedback');
+  return response.data;
+};
+
+const feedbackErrorMessage = (err) =>
+  err.response?.data?.message || 'Unable to load feedback.';
+
 function Feedback() {
   const [rating, setRating] = useState(5);
   const [message, setMessage] = useState('');
@@ -13,20 +21,29 @@ function Feedback() {
   const [success, setSuccess] = useState('');
 
   const loadFeedback = async () => {
+    setLoading(true);
+
     try {
-      setLoading(true);
-      const response = await API.get('/api/feedback');
-      setFeedbackList(response.data);
+      setFeedbackList(await fetchFeedbackList());
       setError('');
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to load feedback.');
+      setError(feedbackErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadFeedback();
+    fetchFeedbackList()
+      .then((items) => {
+        setFeedbackList(items);
+        setError('');
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(feedbackErrorMessage(err));
+        setLoading(false);
+      });
   }, []);
 
   const handleSubmit = async (e) => {

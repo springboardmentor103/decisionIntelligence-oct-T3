@@ -6,6 +6,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 public class UserPrincipal implements UserDetails {
 
@@ -14,28 +15,51 @@ public class UserPrincipal implements UserDetails {
     private final String email;
     private final String password;
     private final Collection<? extends GrantedAuthority> authorities;
+    private final String role;
 
-    public UserPrincipal(Long id, String name, String email, String password, Collection<? extends GrantedAuthority> authorities) {
+    public UserPrincipal(Long id, String name, String email, String password,
+                         Collection<? extends GrantedAuthority> authorities, String role) {
         this.id = id;
         this.name = name;
         this.email = email;
         this.password = password;
         this.authorities = authorities;
+        this.role = role;
     }
 
     public static UserPrincipal create(User user) {
-        List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_USER"));
+        String role = normalizeRole(user);
+        List<GrantedAuthority> authorities =
+                List.of(new SimpleGrantedAuthority(role));
+
         return new UserPrincipal(
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
                 user.getPassword(),
-                authorities
+                authorities,
+                role
         );
+    }
+
+    public static String normalizeRole(User user) {
+        String role = user.getRole();
+        if (role == null || role.isBlank()) {
+            return "ROLE_USER";
+        }
+
+        String normalized = role.trim().toUpperCase(Locale.ROOT);
+        return normalized.startsWith("ROLE_")
+                ? normalized
+                : "ROLE_" + normalized;
     }
 
     public Long getId() {
         return id;
+    }
+
+    public String getRole() {
+        return role;
     }
 
     public String getName() {

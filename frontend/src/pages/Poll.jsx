@@ -5,7 +5,9 @@ import Navbar from '../components/Navbar';
 import PollCard from '../components/PollCard';
 import VotingOptions from '../components/VotingOptions';
 import OptionComparison from '../components/OptionComparison';
+import DiscussionSection from '../components/DiscussionSection';
 import { getChoiceType, normalizeDecision } from '../utils/voting';
+import { getCurrentUserId, isAdmin } from '../utils/auth';
 import FeedbackModal from '../components/FeedbackModal';
 
 const isPollOpen = (poll) => {
@@ -25,6 +27,8 @@ const Poll = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
   const loadPoll = async () => {
@@ -117,6 +121,35 @@ const Poll = () => {
 
   const open = isPollOpen(poll);
   const votingDisabled = !open || Boolean(poll?.hasVoted) || submitting;
+  const currentUserId = getCurrentUserId();
+  const canDelete = Boolean(poll) && (
+    isAdmin() ||
+    (currentUserId != null &&
+      Number(currentUserId) === Number(poll.creatorId))
+  );
+
+  const handleDelete = async () => {
+    if (!canDelete || deleting) return;
+    const confirmed = window.confirm(
+      `Delete "${poll.title}"? This will hide the poll from all users.`
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setError('');
+    try {
+      await decisionService.deleteDecision(poll.id);
+      setDeleted(true);
+    } catch (err) {
+      setError(
+        (typeof err.response?.data === 'string'
+          ? err.response.data
+          : err.response?.data?.message) || 'Unable to delete this poll.'
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="app-page min-h-screen bg-[#0d0f12] text-gray-200 font-sans">
@@ -141,12 +174,38 @@ const Poll = () => {
           </div>
         )}
 
-        {!loading && poll && (
+        {!loading && poll && deleted && (
+          <div role="status" className="bg-[#13171e] border border-emerald-800/50 rounded-2xl p-8 text-center space-y-4">
+            <p className="text-sm text-emerald-400">✓ Poll deleted successfully.</p>
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-bold hover:bg-amber-300 transition"
+            >
+              Back to Dashboard
+            </button>
+          </div>
+        )}
+
+        {!loading && poll && !deleted && (
           <>
             <PollCard
               poll={poll}
               showOptions={!open || Boolean(poll.hasVoted)}
             />
+
+            {canDelete && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  title="Delete Poll"
+                  className="rounded-lg border border-red-900/60 bg-red-950/30 px-3 py-1.5 text-xs font-semibold text-red-400 transition hover:border-red-700 hover:text-red-300 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {deleting ? 'Deleting…' : '🗑 Delete Poll'}
+                </button>
+              </div>
+            )}
 
             {success && (
               <div role="status" className="p-3 rounded-lg bg-emerald-950/40 border border-emerald-800/50 text-emerald-400 text-sm">
@@ -192,6 +251,22 @@ const Poll = () => {
                 totalVotes={results.totalVotes}
               />
             )}
+
+            {poll.flagged && (
+              <div role="status" className="p-3 rounded-lg bg-amber-950/40 border border-amber-800/50 text-amber-400 text-sm">
+                🚩 This decision has been flagged for moderation review.
+              </div>
+            )}
+
+            <DiscussionSection
+              decisionId={id}
+              flagged={Boolean(poll.flagged)}
+              onDecisionFlagged={() =>
+                setPoll((current) =>
+                  current ? { ...current, flagged: true } : current
+                )
+              }
+            />
           </>
         )}
       </main>

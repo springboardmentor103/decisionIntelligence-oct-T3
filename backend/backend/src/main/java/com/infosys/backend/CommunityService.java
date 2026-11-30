@@ -1,6 +1,6 @@
+
 package com.infosys.backend;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -122,33 +122,55 @@ public class CommunityService {
 
     @Transactional(readOnly = true)
     public List<DecisionDTO> getDecisionsForCommunity(Long communityId) {
+
         List<Decision> decisions = decisionRepository
-                .findByCommunity_IdAndVisibilityIgnoreCaseOrderByCreatedAtDesc(communityId, "PUBLIC");
-        return decisions.stream().map(this::mapToDecisionDTO).toList();
+                .findByCommunity_IdAndVisibilityIgnoreCaseOrderByCreatedAtDesc(
+                        communityId, "PUBLIC");
+
+        return decisions.stream()
+                .map(this::mapToDecisionDTO)
+                .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<DecisionDTO> getPublicDecisions(String category, String search) {
+    public List<DecisionDTO> getPublicDecisions(
+            String category, String search) {
+
         List<Decision> decisions = decisionRepository
                 .findByVisibilityIgnoreCaseOrderByCreatedAtDesc("PUBLIC");
 
         return decisions.stream()
                 .filter(d -> {
-                    if (category != null && !category.equalsIgnoreCase("all") && !category.trim().isEmpty()) {
-                        String catName = d.getCategory() != null ? d.getCategory().getName()
-                                : (d.getCommunity() != null ? d.getCommunity().getCategory() : null);
-                        if (catName == null || !catName.equalsIgnoreCase(category.trim())) {
+                    if (category != null
+                            && !category.equalsIgnoreCase("all")
+                            && !category.trim().isEmpty()) {
+
+                        String catName = d.getCategory() != null
+                                ? d.getCategory().getName()
+                                : (d.getCommunity() != null
+                                    ? d.getCommunity().getCategory()
+                                    : null);
+
+                        if (catName == null
+                                || !catName.equalsIgnoreCase(category.trim())) {
                             return false;
                         }
                     }
+
                     if (search != null && !search.trim().isEmpty()) {
                         String s = search.trim().toLowerCase();
-                        boolean titleMatch = d.getTitle() != null && d.getTitle().toLowerCase().contains(s);
-                        boolean descMatch = d.getDescription() != null && d.getDescription().toLowerCase().contains(s);
+
+                        boolean titleMatch = d.getTitle() != null
+                                && d.getTitle().toLowerCase().contains(s);
+
+                        boolean descMatch = d.getDescription() != null
+                                && d.getDescription().toLowerCase().contains(s);
+
                         if (!titleMatch && !descMatch) {
                             return false;
                         }
                     }
+
                     return true;
                 })
                 .map(this::mapToDecisionDTO)
@@ -162,6 +184,7 @@ public class CommunityService {
 
     @Transactional
     public void castVotes(Long decisionId, List<Long> optionIds) {
+
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
 
@@ -187,11 +210,14 @@ public class CommunityService {
 
     @Transactional(readOnly = true)
     public List<Long> getMyVoteOptionIds(Long decisionId) {
+
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
+
         if (authentication == null
                 || !authentication.isAuthenticated()
                 || "anonymousUser".equals(authentication.getPrincipal())) {
+
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
                     "Please log in to view your vote"
@@ -203,10 +229,15 @@ public class CommunityService {
                         HttpStatus.UNAUTHORIZED,
                         "Authenticated user not found"
                 ));
+
         if (!decisionRepository.existsById(decisionId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Decision not found");
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Decision not found"
+            );
         }
 
+        // Delegate to VoteService so the same voting rules apply across endpoints.
         return voteService.getMyVote(user.getId(), decisionId).optionIds();
     }
 
@@ -232,10 +263,13 @@ public class CommunityService {
     }
 
     private DecisionDTO mapToDecisionDTO(Decision d) {
+
         DecisionDTO dto = new DecisionDTO();
+
         dto.setId(d.getId());
         dto.setTitle(d.getTitle());
         dto.setDescription(d.getDescription());
+        // Null-safe status (develop fix) keeps community listings working for legacy rows.
         dto.setStatus(d.getStatus() != null ? d.getStatus().name() : "ACTIVE");
         dto.setIsPublic("PUBLIC".equalsIgnoreCase(d.getVisibility()));
         dto.setDeadline(d.getDeadline());
@@ -246,19 +280,33 @@ public class CommunityService {
             dto.setCommunityName(d.getCommunity().getName());
             dto.setCategory(d.getCommunity().getCategory());
         }
+
         if (d.getCategory() != null) {
             dto.setCategory(d.getCategory().getName());
         }
 
-        List<DecisionOption> opts = optionRepository.findByDecisionIdOrderByIdAsc(d.getId());
-        long total = voteRepository.countDistinctVotersByDecision_Id(d.getId());
-        List<DecisionDTO.OptionItemDTO> optDTOs = new ArrayList<>();
-        for (DecisionOption opt : opts) {
-            long count = voteRepository.countByOption_Id(opt.getId());
-            optDTOs.add(new DecisionDTO.OptionItemDTO(opt.getId(), opt.getOptionText(), (int) count));
+        List<DecisionOption> options =
+                optionRepository.findByDecisionIdOrderByIdAsc(d.getId());
+
+        long total = voteRepository
+                .countDistinctVotersByDecision_Id(d.getId());
+
+        List<DecisionDTO.OptionItemDTO> optionDTOs = new ArrayList<>();
+
+        for (DecisionOption option : options) {
+
+            long count = voteRepository.countByOption_Id(option.getId());
+
+            optionDTOs.add(new DecisionDTO.OptionItemDTO(
+                    option.getId(),
+                    option.getOptionText(),
+                    (int) count
+            ));
         }
+
         dto.setTotalVotes(total);
-        dto.setOptions(optDTOs);
+        dto.setOptions(optionDTOs);
+
         return dto;
     }
 }
