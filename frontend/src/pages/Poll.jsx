@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import decisionService from '../services/decisionService';
 import Navbar from '../components/Navbar';
@@ -8,12 +8,16 @@ import OptionComparison from '../components/OptionComparison';
 import DiscussionSection from '../components/DiscussionSection';
 import { getChoiceType, normalizeDecision } from '../utils/voting';
 import { getCurrentUserId, isAdmin } from '../utils/auth';
+import { getApiErrorMessage, isUnauthorizedError } from '../utils/errors';
+import { clearAuthStorage, hasStoredToken } from '../utils/storage';
+import { validateVoteSelection } from '../utils/validation';
 import FeedbackModal from '../components/FeedbackModal';
 
 const isPollOpen = (poll) => {
   if (!poll || poll.status !== 'ACTIVE') return false;
   if (!poll.deadline) return true;
-  return new Date(poll.deadline).getTime() > Date.now();
+  const deadline = new Date(poll.deadline).getTime();
+  return Number.isNaN(deadline) ? false : deadline > Date.now();
 };
 
 const Poll = () => {
@@ -26,48 +30,80 @@ const Poll = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [selectionError, setSelectionError] = useState('');
   const [success, setSuccess] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
 
-  const loadPoll = async () => {
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
+  const loadPoll = useCallback(async () => {
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+
     setLoading(true);
     setError('');
+    setSelectionError('');
+
     try {
       const decision = await decisionService.getDecisionById(id);
       const [myVote, resultData] = await Promise.all([
         decisionService.getMyVote(id),
         decisionService.getResults(id),
       ]);
-      const normalized = normalizeDecision(decision, resultData, myVote.optionIds);
+
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+
+      const normalized = normalizeDecision(
+        decision,
+        resultData,
+        myVote?.optionIds
+      );
       setPoll(normalized);
       setSelected(normalized.userVoteOptionIds);
       setResults(normalized.results);
     } catch (err) {
-      if (err.response?.status === 401) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+
+      if (isUnauthorizedError(err)) {
+        clearAuthStorage();
         navigate('/login', { replace: true });
         return;
       }
+
       setError(
-        err.response?.data?.message || 'Could not load this poll. Please try again.'
+        getApiErrorMessage(err, 'Could not load this poll. Please try again.')
       );
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [id, navigate]);
 
   useEffect(() => {
-    if (!localStorage.getItem('token')) {
-      navigate('/login');
-      return;
+    mountedRef.current = true;
+
+    if (!hasStoredToken()) {
+      navigate('/login', { replace: true });
+      return () => {
+        mountedRef.current = false;
+      };
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadPoll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+
+    const run = async () => {
+      await loadPoll();
+    };
+    run();
+
+    return () => {
+      mountedRef.current = false;
+      // Invalidate any request that is still in flight.
+      requestIdRef.current += 1;
+    };
+  }, [loadPoll, navigate]);
 
   const handleToggle = (optionId) => {
     if (!poll || poll.hasVoted || !isPollOpen(poll)) return;
@@ -81,41 +117,63 @@ const Poll = () => {
     } else {
       setSelected([optionId]);
     }
+
     setError('');
+    setSelectionError('');
     setSuccess('');
   };
 
   const handleSubmit = async () => {
-    if (submitting || selected.length === 0 || !isPollOpen(poll)) return;
+    if (submitting || !isPollOpen(poll)) return;
+
+    const nextSelectionError = validateVoteSelection(selected, {
+      choiceType: poll?.choiceType,
+      availableOptionIds: (poll?.options || []).map((option) => option.id),
+    });
+
+    if (nextSelectionError) {
+      setSelectionError(nextSelectionError);
+      return;
+    }
 
     setSubmitting(true);
     setError('');
+    setSelectionError('');
     setSuccess('');
 
     try {
       const response = await decisionService.castVote(id, selected);
-      setSuccess(response.message || 'Vote submitted successfully.');
+      if (!mountedRef.current) return;
+
+      setSuccess(response?.message || 'Vote submitted successfully.');
       await loadPoll();
-      setShowFeedbackModal(true);
+      if (mountedRef.current) setShowFeedbackModal(true);
     } catch (err) {
-      const status = err.response?.status;
-      const message =
-        err.response?.data?.message || 'Could not submit your vote. Please try again.';
+      if (!mountedRef.current) return;
+
+      const message = getApiErrorMessage(
+        err,
+        'Could not submit your vote. Please try again.'
+      );
+      const status = err?.response?.status;
 
       if (status === 409) {
         await loadPoll();
-        setError(`${message} Your saved vote and current results have been reloaded.`);
+        if (mountedRef.current) {
+          setError(
+            `${message} Your saved vote and current results have been reloaded.`
+          );
+        }
       } else if (status === 400) {
         setError(`${message} Please check your selection and try again.`);
-      } else if (status === 401) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+      } else if (isUnauthorizedError(err)) {
+        clearAuthStorage();
         navigate('/login', { replace: true });
       } else {
         setError(message);
       }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) setSubmitting(false);
     }
   };
 
@@ -139,15 +197,13 @@ const Poll = () => {
     setError('');
     try {
       await decisionService.deleteDecision(poll.id);
-      setDeleted(true);
+      if (mountedRef.current) setDeleted(true);
     } catch (err) {
-      setError(
-        (typeof err.response?.data === 'string'
-          ? err.response.data
-          : err.response?.data?.message) || 'Unable to delete this poll.'
-      );
+      if (mountedRef.current) {
+        setError(getApiErrorMessage(err, 'Unable to delete this poll.'));
+      }
     } finally {
-      setDeleting(false);
+      if (mountedRef.current) setDeleting(false);
     }
   };
 
@@ -163,9 +219,13 @@ const Poll = () => {
         )}
 
         {!loading && !poll && (
-          <div className="bg-[#13171e] border border-red-900/50 rounded-2xl p-8 text-center space-y-4">
+          <div
+            role="alert"
+            className="bg-[#13171e] border border-red-900/50 rounded-2xl p-8 text-center space-y-4"
+          >
             <p className="text-sm text-red-400">{error || 'Poll not found.'}</p>
             <button
+              type="button"
               onClick={loadPoll}
               className="px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-bold hover:bg-amber-300 transition"
             >
@@ -178,6 +238,7 @@ const Poll = () => {
           <div role="status" className="bg-[#13171e] border border-emerald-800/50 rounded-2xl p-8 text-center space-y-4">
             <p className="text-sm text-emerald-400">✓ Poll deleted successfully.</p>
             <button
+              type="button"
               onClick={() => navigate('/dashboard')}
               className="px-4 py-2 rounded-lg bg-amber-400 text-black text-xs font-bold hover:bg-amber-300 transition"
             >
@@ -228,11 +289,17 @@ const Poll = () => {
               />
             )}
 
+            {!poll.hasVoted && open && selectionError && (
+              <p role="alert" className="text-xs font-medium text-red-400">
+                {selectionError}
+              </p>
+            )}
+
             {!poll.hasVoted && open && (
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={submitting || selected.length === 0}
+                disabled={submitting}
                 className="w-full bg-amber-400 hover:bg-amber-300 text-black font-bold py-3 rounded-lg text-sm transition transform active:scale-[0.99] shadow-lg shadow-amber-400/25 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {submitting ? 'Submitting…' : 'Submit Vote'}
@@ -270,11 +337,10 @@ const Poll = () => {
           </>
         )}
       </main>
-            {showFeedbackModal && (
-           <FeedbackModal
-               onClose={() => setShowFeedbackModal(false)}
-            />
-             )}
+
+      {showFeedbackModal && (
+        <FeedbackModal onClose={() => setShowFeedbackModal(false)} />
+      )}
     </div>
   );
 };

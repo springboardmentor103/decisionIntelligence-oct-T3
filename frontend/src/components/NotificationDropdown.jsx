@@ -1,28 +1,24 @@
-
 const NotificationDropdown = ({
-  notifications,
-  loading,
-  error,
-  onMarkAsRead,
-  onMarkAllAsRead,
-  markingNotification,
+  notifications = [],
+  loading = false,
+  error = '',
+  onMarkAsRead = () => {},
+  onMarkAllAsRead = () => {},
+  markingNotification = {},
+  onRetry,
 }) => {
-  const unreadCount = notifications.filter(
-    (item) => !item.read
-  ).length;
+  const items = Array.isArray(notifications)
+    ? notifications.filter((item) => item && typeof item === 'object')
+    : [];
+  const unreadCount = items.filter((item) => !item.read).length;
 
   return (
     <div className="absolute right-0 top-full z-[100] mt-3 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-gray-700 bg-[#13171e] shadow-2xl">
-
       {/* Header */}
       <div className="flex items-center justify-between border-b border-gray-800 px-4 py-4">
         <div>
-          <h3 className="font-bold text-white">
-            Notifications
-          </h3>
-          <p className="mt-1 text-xs text-gray-400">
-            {unreadCount} unread
-          </p>
+          <h3 className="font-bold text-white">Notifications</h3>
+          <p className="mt-1 text-xs text-gray-400">{unreadCount} unread</p>
         </div>
 
         <button
@@ -37,21 +33,29 @@ const NotificationDropdown = ({
 
       {/* Notification list */}
       <div className="max-h-[380px] overflow-y-auto">
-
         {loading ? (
           <p className="p-6 text-center text-sm text-gray-400">
             Loading notifications...
           </p>
         ) : error ? (
-          <p className="p-6 text-center text-sm text-red-400">
-            {error}
-          </p>
-        ) : notifications.length === 0 ? (
+          <div role="alert" className="space-y-3 p-6 text-center">
+            <p className="text-sm text-red-400">{error}</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="rounded-lg bg-gray-800 px-3 py-1.5 text-xs font-bold text-amber-400 transition hover:bg-gray-700"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        ) : items.length === 0 ? (
           <p className="p-6 text-center text-sm text-gray-400">
             You're all caught up!
           </p>
         ) : (
-          notifications.map((item) => (
+          items.map((item) => (
             <div
               key={item.id}
               className={`border-b border-gray-800/70 px-4 py-4 transition hover:bg-gray-800/40 ${
@@ -59,13 +63,11 @@ const NotificationDropdown = ({
               }`}
             >
               <div className="flex items-start gap-3">
-
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-800 text-lg">
                   {item.icon || '🔔'}
                 </div>
 
                 <div className="min-w-0 flex-1">
-
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold text-white">
                       {item.title || 'New activity'}
@@ -89,16 +91,15 @@ const NotificationDropdown = ({
                       <button
                         type="button"
                         onClick={() => onMarkAsRead(item.id)}
-                        disabled={Boolean(markingNotification[item.id])}
+                        disabled={Boolean(markingNotification?.[item.id])}
                         className="text-xs font-semibold text-amber-400 hover:text-amber-300 disabled:opacity-50"
                       >
-                        {markingNotification[item.id]
+                        {markingNotification?.[item.id]
                           ? 'Saving...'
                           : 'Mark as read'}
                       </button>
                     )}
                   </div>
-
                 </div>
               </div>
             </div>
@@ -108,11 +109,8 @@ const NotificationDropdown = ({
 
       {/* Footer */}
       <div className="border-t border-gray-800 px-4 py-3 text-center">
-        <span className="text-xs text-gray-500">
-          DecisionHub Activity
-        </span>
+        <span className="text-xs text-gray-500">DecisionHub Activity</span>
       </div>
-
     </div>
   );
 };

@@ -1,78 +1,27 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { fetchAnalyticsOverview, fetchDecisionAnalytics } from '../services/api';
+import { getApiErrorMessage, isUnauthorizedError, toSafeArray } from '../utils/errors';
 
-const DEFAULT_OVERVIEW = {
-  totalDecisions: 12,
-  totalVotes: 348,
-  totalUsers: 142,
-  participationRate: 64.79,
-  averageConsensusScore: 68.45,
-  voteVelocity: [
-    { date: '2026-11-16', voteCount: 24 },
-    { date: '2026-11-17', voteCount: 41 },
-    { date: '2026-11-18', voteCount: 38 },
-    { date: '2026-11-19', voteCount: 56 },
-    { date: '2026-11-20', voteCount: 62 },
-    { date: '2026-11-21', voteCount: 49 },
-    { date: '2026-11-22', voteCount: 78 },
-  ],
-  categoryBreakdown: [
-    { category: 'Technology', decisionCount: 4, voteCount: 132, percentage: 37.93 },
-    { category: 'Career', decisionCount: 3, voteCount: 88, percentage: 25.29 },
-    { category: 'Finance', decisionCount: 2, voteCount: 54, percentage: 15.52 },
-    { category: 'Education', decisionCount: 1, voteCount: 36, percentage: 10.34 },
-    { category: 'Lifestyle', decisionCount: 1, voteCount: 22, percentage: 6.32 },
-    { category: 'Travel', decisionCount: 1, voteCount: 16, percentage: 4.60 },
-  ],
-  topDecisions: [
-    {
-      id: 1,
-      title: 'Fullstack Stack Choice: React + Spring Boot vs Next.js + NestJS',
-      category: 'Technology',
-      status: 'ACTIVE',
-      choiceType: 'SINGLE',
-      totalVotes: 86,
-      consensusScore: 78.4,
-      consensusRating: 'High Consensus',
-      createdAt: '2026-11-18T10:00:00',
-    },
-    {
-      id: 2,
-      title: 'Tech Transition Strategy: Self-taught portfolio vs Master’s Degree',
-      category: 'Career',
-      status: 'ACTIVE',
-      choiceType: 'SINGLE',
-      totalVotes: 64,
-      consensusScore: 54.2,
-      consensusRating: 'Moderate Consensus',
-      createdAt: '2026-11-19T14:30:00',
-    },
-    {
-      id: 3,
-      title: 'Investment Allocation for Software Engineers (Index vs Real Estate)',
-      category: 'Finance',
-      status: 'ACTIVE',
-      choiceType: 'SINGLE',
-      totalVotes: 49,
-      consensusScore: 61.8,
-      consensusRating: 'Moderate Consensus',
-      createdAt: '2026-11-20T09:15:00',
-    },
-    {
-      id: 4,
-      title: 'Best Global Hub for Remote Developers in 2026',
-      category: 'Travel',
-      status: 'ACTIVE',
-      choiceType: 'MULTIPLE',
-      totalVotes: 32,
-      consensusScore: 22.5,
-      consensusRating: 'Divided / Split',
-      createdAt: '2026-11-21T11:00:00',
-    },
-  ],
+// Analytics renders only real backend values. When a request fails the UI shows
+// an explicit retry banner instead of fabricating sample data.
+const EMPTY_OVERVIEW = {
+  totalDecisions: 0,
+  totalVotes: 0,
+  totalUsers: 0,
+  participationRate: 0,
+  averageConsensusScore: 0,
+  voteVelocity: [],
+  categoryBreakdown: [],
+  topDecisions: [],
 };
+
+const toSafeNumber = (value, fallback = 0) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
 
 const CATEGORY_COLORS = {
   Technology: { bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/30', bar: 'bg-blue-500' },
@@ -95,7 +44,7 @@ const getConsensusColor = (score) => {
 
 const Analytics = () => {
   const navigate = useNavigate();
-  const [overview, setOverview] = useState(DEFAULT_OVERVIEW);
+  const [overview, setOverview] = useState(EMPTY_OVERVIEW);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorNotice, setErrorNotice] = useState(null);
@@ -107,117 +56,152 @@ const Analytics = () => {
   // Drill-down Modal State
   const [selectedDecisionDetail, setSelectedDecisionDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailDecisionId, setDetailDecisionId] = useState(null);
+
+  const mountedRef = useRef(true);
+  const overviewRequestRef = useRef(0);
+  const detailRequestRef = useRef(0);
 
   useEffect(() => {
-    let isMounted = true;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      overviewRequestRef.current += 1;
+      detailRequestRef.current += 1;
+    };
+  }, []);
+
+  const applyOverview = (data) => {
+    setOverview({
+      ...EMPTY_OVERVIEW,
+      ...(data && typeof data === 'object' ? data : {}),
+      voteVelocity: toSafeArray(data?.voteVelocity),
+      categoryBreakdown: toSafeArray(data?.categoryBreakdown),
+      topDecisions: toSafeArray(data?.topDecisions),
+    });
+  };
+
+  useEffect(() => {
+    const requestId = overviewRequestRef.current + 1;
+    overviewRequestRef.current = requestId;
+
     const fetchInitialAnalytics = async () => {
       try {
         const res = await fetchAnalyticsOverview();
-        if (isMounted && res.data) {
-          setOverview(res.data);
+        if (mountedRef.current && requestId === overviewRequestRef.current) {
+          applyOverview(res?.data);
+          setErrorNotice(null);
         }
       } catch (err) {
-        if (isMounted) {
-          console.warn('Backend analytics not reachable, displaying cached/sample insights:', err.message);
-          setErrorNotice('Backend live sync offline. Showing cached analytical insights.');
-        }
+        if (!mountedRef.current || requestId !== overviewRequestRef.current) return;
+        if (isUnauthorizedError(err)) return;
+        setErrorNotice(
+          getApiErrorMessage(
+            err,
+            'Unable to load live analytics. Please retry.'
+          )
+        );
       } finally {
-        if (isMounted) {
+        if (mountedRef.current && requestId === overviewRequestRef.current) {
           setLoading(false);
         }
       }
     };
 
     fetchInitialAnalytics();
-    return () => {
-      isMounted = false;
-    };
   }, []);
 
   const handleRefresh = async () => {
+    if (refreshing) return;
+
+    const requestId = overviewRequestRef.current + 1;
+    overviewRequestRef.current = requestId;
+
     setRefreshing(true);
     setErrorNotice(null);
 
     try {
       const res = await fetchAnalyticsOverview();
-      if (res.data) {
-        setOverview(res.data);
+      if (mountedRef.current && requestId === overviewRequestRef.current) {
+        applyOverview(res?.data);
       }
     } catch (err) {
-      console.warn('Backend analytics not reachable:', err.message);
-      setErrorNotice('Backend live sync offline. Showing cached analytical insights.');
+      if (!mountedRef.current || requestId !== overviewRequestRef.current) return;
+      if (isUnauthorizedError(err)) return;
+      setErrorNotice(
+        getApiErrorMessage(err, 'Unable to refresh analytics. Please retry.')
+      );
     } finally {
-      setRefreshing(false);
+      if (mountedRef.current && requestId === overviewRequestRef.current) {
+        setRefreshing(false);
+      }
     }
   };
 
   const handleOpenDetail = async (decisionId) => {
-    setDetailLoading(true);
+    const requestId = detailRequestRef.current + 1;
+    detailRequestRef.current = requestId;
+
+    setDetailDecisionId(decisionId);
     setSelectedDecisionDetail(null);
+    setDetailError('');
+    setDetailLoading(true);
 
     try {
       const res = await fetchDecisionAnalytics(decisionId);
-      setSelectedDecisionDetail(res.data);
+      if (!mountedRef.current || requestId !== detailRequestRef.current) return;
+      setSelectedDecisionDetail(
+        res?.data && typeof res.data === 'object' ? res.data : null
+      );
     } catch (err) {
-      console.warn('Could not fetch decision analytics, generating preview:', err.message);
-      const fallback = overview.topDecisions?.find((d) => d.id === decisionId) || {
-        id: decisionId,
-        title: 'Decision Analytics Drill-down',
-        category: 'Technology',
-        status: 'ACTIVE',
-        choiceType: 'SINGLE',
-        totalVotes: 42,
-        consensusScore: 65.0,
-        consensusRating: 'Moderate Consensus',
-      };
-      setSelectedDecisionDetail({
-        decisionId: fallback.id,
-        title: fallback.title,
-        description: 'Detailed voting breakdown and consensus distribution for this decision topic.',
-        category: fallback.category,
-        communityName: 'Fullstack Engineers Hub',
-        status: fallback.status,
-        choiceType: fallback.choiceType || 'SINGLE',
-        createdAt: fallback.createdAt || '2026-11-20T12:00:00',
-        deadline: '2026-11-30T23:59:59',
-        totalVotes: fallback.totalVotes,
-        uniqueVoters: Math.max(1, Math.round(fallback.totalVotes * 0.85)),
-        consensusScore: fallback.consensusScore,
-        consensusRating: fallback.consensusRating,
-        optionsBreakdown: [
-          { optionId: 101, optionText: 'Option Alpha (Preferred)', voteCount: Math.round(fallback.totalVotes * 0.65), percentage: 65.0 },
-          { optionId: 102, optionText: 'Option Beta (Alternative)', voteCount: Math.round(fallback.totalVotes * 0.25), percentage: 25.0 },
-          { optionId: 103, optionText: 'Option Gamma (Undecided)', voteCount: Math.round(fallback.totalVotes * 0.10), percentage: 10.0 },
-        ],
-        dailyTrends: [
-          { date: '2026-11-18', voteCount: 6 },
-          { date: '2026-11-19', voteCount: 14 },
-          { date: '2026-11-20', voteCount: 22 },
-        ],
-      });
+      if (!mountedRef.current || requestId !== detailRequestRef.current) return;
+      if (isUnauthorizedError(err)) return;
+      setDetailError(
+        getApiErrorMessage(
+          err,
+          'Unable to load analytics for this decision. Please retry.'
+        )
+      );
     } finally {
-      setDetailLoading(false);
+      if (mountedRef.current && requestId === detailRequestRef.current) {
+        setDetailLoading(false);
+      }
     }
+  };
+
+  const handleCloseDetail = () => {
+    detailRequestRef.current += 1;
+    setSelectedDecisionDetail(null);
+    setDetailError('');
+    setDetailLoading(false);
+    setDetailDecisionId(null);
   };
 
   // Filtered decisions list
   const filteredDecisions = useMemo(() => {
-    let list = overview.topDecisions || [];
+    let list = toSafeArray(overview.topDecisions);
     if (selectedCatFilter !== 'All') {
-      list = list.filter((d) => d.category?.toLowerCase() === selectedCatFilter.toLowerCase());
+      list = list.filter((d) => String(d?.category || '').toLowerCase() === selectedCatFilter.toLowerCase());
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      list = list.filter((d) => d.title?.toLowerCase().includes(q) || d.category?.toLowerCase().includes(q));
+      list = list.filter(
+        (d) =>
+          String(d?.title || '').toLowerCase().includes(q) ||
+          String(d?.category || '').toLowerCase().includes(q)
+      );
     }
     return list;
   }, [overview.topDecisions, selectedCatFilter, searchQuery]);
 
   // Vote Velocity calculations for SVG chart
-  const velocityData = useMemo(() => overview.voteVelocity || [], [overview.voteVelocity]);
+  const velocityData = useMemo(() => toSafeArray(overview.voteVelocity), [overview.voteVelocity]);
   const maxVelocity = useMemo(() => {
-    return Math.max(...velocityData.map((v) => v.voteCount), 10);
+    return Math.max(...velocityData.map((v) => toSafeNumber(v.voteCount)), 10);
   }, [velocityData]);
+
+  const averageConsensusScore = toSafeNumber(overview.averageConsensusScore);
 
   return (
     <div className="min-h-screen bg-[#0a0c0f] text-gray-100 flex flex-col font-sans transition-colors duration-200">
@@ -271,12 +255,32 @@ const Analytics = () => {
         </div>
 
         {errorNotice && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs sm:text-sm text-amber-300 flex items-center justify-between">
+          <div
+            role="alert"
+            className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs sm:text-sm text-amber-300 flex flex-wrap items-center justify-between gap-2"
+          >
             <div className="flex items-center gap-2">
               <span>⚠️</span>
               <span>{errorNotice}</span>
             </div>
-            <button onClick={() => setErrorNotice(null)} className="text-amber-300 hover:text-white">✕</button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                className="rounded-md border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+              >
+                {refreshing ? 'Retrying…' : 'Retry'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setErrorNotice(null)}
+                aria-label="Dismiss analytics error"
+                className="text-amber-300 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         )}
 
@@ -290,7 +294,7 @@ const Analytics = () => {
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-white">
-                {overview.totalDecisions?.toLocaleString() ?? 0}
+                {toSafeNumber(overview.totalDecisions).toLocaleString()}
               </span>
               <span className="text-xs text-gray-400">active & archived</span>
             </div>
@@ -309,7 +313,7 @@ const Analytics = () => {
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-white">
-                {overview.totalVotes?.toLocaleString() ?? 0}
+                {toSafeNumber(overview.totalVotes).toLocaleString()}
               </span>
               <span className="text-xs text-gray-400">submissions</span>
             </div>
@@ -326,14 +330,14 @@ const Analytics = () => {
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-emerald-400">
-                {overview.participationRate ?? 0}%
+                {toSafeNumber(overview.participationRate)}%
               </span>
-              <span className="text-xs text-gray-400">of {overview.totalUsers ?? 0} users</span>
+              <span className="text-xs text-gray-400">of {toSafeNumber(overview.totalUsers)} users</span>
             </div>
             <div className="mt-3 w-full bg-gray-800 rounded-full h-1.5 overflow-hidden">
               <div
                 className="bg-emerald-400 h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, overview.participationRate ?? 0)}%` }}
+                style={{ width: `${Math.min(100, toSafeNumber(overview.participationRate))}%` }}
               />
             </div>
           </div>
@@ -346,13 +350,13 @@ const Analytics = () => {
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-amber-400">
-                {overview.averageConsensusScore ?? 0}%
+                {averageConsensusScore}%
               </span>
               <span className="text-xs text-gray-400">agreement index</span>
             </div>
             <div className="mt-3 flex items-center gap-2">
-              <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold border ${getConsensusColor(overview.averageConsensusScore ?? 0).bg} ${getConsensusColor(overview.averageConsensusScore ?? 0).text} ${getConsensusColor(overview.averageConsensusScore ?? 0).border}`}>
-                {overview.averageConsensusScore >= 75 ? 'Strong Alignment' : overview.averageConsensusScore >= 50 ? 'Moderate Consensus' : 'Diverse Opinions'}
+              <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold border ${getConsensusColor(averageConsensusScore).bg} ${getConsensusColor(averageConsensusScore).text} ${getConsensusColor(averageConsensusScore).border}`}>
+                {averageConsensusScore >= 75 ? 'Strong Alignment' : averageConsensusScore >= 50 ? 'Moderate Consensus' : 'Diverse Opinions'}
               </span>
             </div>
           </div>
@@ -381,12 +385,12 @@ const Analytics = () => {
               <div className="mt-6 h-56 w-full flex flex-col justify-end">
                 <div className="flex-1 flex items-end justify-between gap-2 pt-4 px-2 border-b border-gray-800">
                   {velocityData.map((item, idx) => {
-                    const heightPercent = maxVelocity > 0 ? (item.voteCount / maxVelocity) * 100 : 0;
+                    const heightPercent = maxVelocity > 0 ? (toSafeNumber(item.voteCount) / maxVelocity) * 100 : 0;
                     return (
                       <div key={item.date || idx} className="flex-1 flex flex-col items-center h-full justify-end group relative">
                         {/* Hover Tooltip */}
                         <div className="absolute -top-9 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 border border-gray-700 text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap z-10 pointer-events-none">
-                          <span className="font-semibold text-amber-400">{item.voteCount}</span> votes ({item.date})
+                          <span className="font-semibold text-amber-400">{toSafeNumber(item.voteCount)}</span> votes ({item.date})
                         </div>
                         {/* Bar */}
                         <div
@@ -430,7 +434,7 @@ const Analytics = () => {
 
               {/* Category Stacked Breakdown List */}
               <div className="space-y-3.5 mt-4">
-                {overview.categoryBreakdown?.map((cat) => {
+                {toSafeArray(overview.categoryBreakdown).map((cat) => {
                   const style = getCategoryStyle(cat.category);
                   return (
                     <div key={cat.category} className="space-y-1">
@@ -442,14 +446,14 @@ const Analytics = () => {
                           <span className="text-gray-400">{cat.decisionCount} decisions</span>
                         </div>
                         <div className="flex items-center gap-2 font-mono">
-                          <span className="text-white font-medium">{cat.voteCount} votes</span>
-                          <span className="text-gray-400">({cat.percentage}%)</span>
+                          <span className="text-white font-medium">{toSafeNumber(cat.voteCount)} votes</span>
+                          <span className="text-gray-400">({toSafeNumber(cat.percentage)}%)</span>
                         </div>
                       </div>
                       <div className="w-full bg-gray-800/80 rounded-full h-2 overflow-hidden">
                         <div
                           className={`h-full rounded-full ${style.bar} transition-all duration-500`}
-                          style={{ width: `${Math.min(100, cat.percentage)}%` }}
+                          style={{ width: `${Math.min(100, toSafeNumber(cat.percentage))}%` }}
                         />
                       </div>
                     </div>
@@ -539,7 +543,7 @@ const Analytics = () => {
                           </span>
                         </td>
                         <td className="px-4 py-3.5 font-mono font-bold text-amber-400">
-                          {dec.totalVotes}
+                          {toSafeNumber(dec.totalVotes)}
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="flex flex-col gap-1 min-w-[130px]">
@@ -582,11 +586,12 @@ const Analytics = () => {
         </section>
 
         {/* Drill-down Analytics Modal */}
-        {(selectedDecisionDetail || detailLoading) && (
+        {(selectedDecisionDetail || detailLoading || detailError) && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
             <div className="bg-[#12151b] border border-gray-700 rounded-2xl max-w-2xl w-full p-6 space-y-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
               <button
-                onClick={() => setSelectedDecisionDetail(null)}
+                type="button"
+                onClick={handleCloseDetail}
                 className="absolute top-4 right-4 text-gray-400 hover:text-white text-xl p-1"
                 aria-label="Close modal"
               >
@@ -598,12 +603,33 @@ const Analytics = () => {
                   <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
                   <span className="text-sm text-gray-400">Loading drill-down analytics...</span>
                 </div>
+              ) : detailError ? (
+                <div role="alert" className="py-12 text-center space-y-4">
+                  <div className="text-3xl">⚠️</div>
+                  <p className="text-sm text-red-400">{detailError}</p>
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDetail(detailDecisionId)}
+                      className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-bold text-black transition"
+                    >
+                      Retry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloseDetail}
+                      className="px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-300 transition"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
               ) : selectedDecisionDetail && (
                 <>
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
                       <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${getCategoryStyle(selectedDecisionDetail.category).bg} ${getCategoryStyle(selectedDecisionDetail.category).text} border ${getCategoryStyle(selectedDecisionDetail.category).border}`}>
-                        {selectedDecisionDetail.category}
+                        {selectedDecisionDetail.category || 'General'}
                       </span>
                       {selectedDecisionDetail.communityName && (
                         <span className="text-xs text-gray-400">
@@ -611,11 +637,11 @@ const Analytics = () => {
                         </span>
                       )}
                       <span className="text-xs text-emerald-400 font-bold ml-auto">
-                        {selectedDecisionDetail.status}
+                        {selectedDecisionDetail.status || 'ACTIVE'}
                       </span>
                     </div>
                     <h3 className="text-xl font-bold text-white">
-                      {selectedDecisionDetail.title}
+                      {selectedDecisionDetail.title || 'Decision analytics'}
                     </h3>
                     {selectedDecisionDetail.description && (
                       <p className="text-xs sm:text-sm text-gray-400">
@@ -630,15 +656,15 @@ const Analytics = () => {
                       <span className="text-xs uppercase tracking-wider font-semibold text-gray-400">
                         Normalized Consensus Score
                       </span>
-                      <span className={`px-2.5 py-0.5 rounded text-xs font-bold ${getConsensusColor(selectedDecisionDetail.consensusScore).bg} ${getConsensusColor(selectedDecisionDetail.consensusScore).text}`}>
-                        {selectedDecisionDetail.consensusScore}% • {selectedDecisionDetail.consensusRating}
+                      <span className={`px-2.5 py-0.5 rounded text-xs font-bold ${getConsensusColor(toSafeNumber(selectedDecisionDetail.consensusScore)).bg} ${getConsensusColor(toSafeNumber(selectedDecisionDetail.consensusScore)).text}`}>
+                        {toSafeNumber(selectedDecisionDetail.consensusScore)}% • {selectedDecisionDetail.consensusRating || 'Calculated'}
                       </span>
                     </div>
 
                     <div className="w-full bg-gray-800 rounded-full h-3 overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${getConsensusColor(selectedDecisionDetail.consensusScore).bar} transition-all duration-700`}
-                        style={{ width: `${Math.min(100, selectedDecisionDetail.consensusScore)}%` }}
+                        className={`h-full rounded-full ${getConsensusColor(toSafeNumber(selectedDecisionDetail.consensusScore)).bar} transition-all duration-700`}
+                        style={{ width: `${Math.min(100, toSafeNumber(selectedDecisionDetail.consensusScore))}%` }}
                       />
                     </div>
 
@@ -650,21 +676,21 @@ const Analytics = () => {
                   {/* Options Vote Breakdown */}
                   <div className="space-y-3">
                     <h4 className="text-sm font-semibold text-white">
-                      Option Distribution Breakdown ({selectedDecisionDetail.totalVotes} total votes)
+                      Option Distribution Breakdown ({toSafeNumber(selectedDecisionDetail.totalVotes)} total votes)
                     </h4>
                     <div className="space-y-2.5">
-                      {selectedDecisionDetail.optionsBreakdown?.map((opt) => (
-                        <div key={opt.optionId} className="bg-gray-900/60 border border-gray-800 rounded-lg p-3 space-y-1.5">
+                      {toSafeArray(selectedDecisionDetail.optionsBreakdown).map((opt, index) => (
+                        <div key={opt.optionId ?? index} className="bg-gray-900/60 border border-gray-800 rounded-lg p-3 space-y-1.5">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium text-white">{opt.optionText}</span>
+                            <span className="font-medium text-white">{opt.optionText || 'Option'}</span>
                             <span className="font-mono text-amber-400 font-bold">
-                              {opt.voteCount} votes ({opt.percentage}%)
+                              {toSafeNumber(opt.voteCount)} votes ({toSafeNumber(opt.percentage)}%)
                             </span>
                           </div>
                           <div className="w-full bg-gray-800 rounded-full h-2 overflow-hidden">
                             <div
                               className="bg-amber-400 h-full rounded-full transition-all duration-500"
-                              style={{ width: `${Math.min(100, opt.percentage)}%` }}
+                              style={{ width: `${Math.min(100, toSafeNumber(opt.percentage))}%` }}
                             />
                           </div>
                         </div>
@@ -675,13 +701,18 @@ const Analytics = () => {
                   {/* Modal Action Buttons */}
                   <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-800">
                     <button
-                      onClick={() => setSelectedDecisionDetail(null)}
+                      type="button"
+                      onClick={handleCloseDetail}
                       className="px-4 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-300 transition"
                     >
                       Close
                     </button>
                     <button
-                      onClick={() => navigate(`/polls/${selectedDecisionDetail.decisionId}`)}
+                      type="button"
+                      onClick={() => {
+                        const targetId = selectedDecisionDetail.decisionId ?? detailDecisionId;
+                        if (targetId != null) navigate(`/polls/${targetId}`);
+                      }}
                       className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-bold text-black transition shadow-md shadow-amber-400/20"
                     >
                       View / Vote in Poll →

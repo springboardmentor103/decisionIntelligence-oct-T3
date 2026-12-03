@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import ThemeContext from './theme-context';
+import { safeGetItem, safeSetItem } from '../utils/storage';
 
 const getInitialTheme = () => {
-  const savedTheme = localStorage.getItem('theme');
+  const savedTheme = safeGetItem('theme');
   const initialTheme =
     savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
   const root = document.documentElement;
@@ -20,7 +21,7 @@ export const ThemeProvider = ({ children }) => {
     root.classList.toggle('dark', theme === 'dark');
     root.dataset.theme = theme;
     root.style.colorScheme = theme;
-    localStorage.setItem('theme', theme);
+    safeSetItem('theme', theme);
   }, [theme]);
 
   useEffect(() => {

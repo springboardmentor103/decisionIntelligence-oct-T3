@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import discussionService, { getErrorMessage } from '../services/discussionService';
 import { removeDeletedComments } from '../utils/comments';
+import { FieldError } from './FormFeedback';
+import {
+  LIMITS,
+  validateComment,
+  validateReportReason,
+} from '../utils/validation';
 
 const formatTimestamp = (value) => {
   if (!value) return '';
@@ -23,10 +29,12 @@ const CommentItem = ({
 }) => {
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyContent, setReplyContent] = useState('');
+  const [replyError, setReplyError] = useState('');
   const [submittingReply, setSubmittingReply] = useState(false);
 
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
+  const [reportError, setReportError] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -39,13 +47,19 @@ const CommentItem = ({
 
   const handleReply = async (event) => {
     event.preventDefault();
-    const content = replyContent.trim();
-    if (!content || submittingReply) return;
+    if (submittingReply) return;
+
+    const nextError = validateComment(replyContent);
+    if (nextError) {
+      setReplyError(nextError);
+      return;
+    }
 
     setSubmittingReply(true);
+    setReplyError('');
     try {
       await discussionService.addComment(decisionId, {
-        content,
+        content: replyContent.trim(),
         parentId: comment.id,
       });
       setReplyContent('');
@@ -75,15 +89,21 @@ const CommentItem = ({
 
   const handleReport = async (event) => {
     event.preventDefault();
-    const reason = reportReason.trim();
-    if (!reason || submittingReport) return;
+    if (submittingReport) return;
+
+    const nextError = validateReportReason(reportReason);
+    if (nextError) {
+      setReportError(nextError);
+      return;
+    }
 
     setSubmittingReport(true);
+    setReportError('');
     try {
       await discussionService.reportContent({
         targetType: 'COMMENT',
         targetId: comment.id,
-        reason,
+        reason: reportReason.trim(),
       });
       onReported(comment.id);
       setReportOpen(false);
@@ -125,9 +145,7 @@ const CommentItem = ({
 
       <p
         className={`mt-2.5 whitespace-pre-wrap break-words text-sm leading-relaxed ${
-          isPlaceholder
-            ? 'italic text-gray-500'
-            : 'text-gray-300'
+          isPlaceholder ? 'italic text-gray-500' : 'text-gray-300'
         }`}
       >
         {comment.content}
@@ -144,7 +162,10 @@ const CommentItem = ({
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-800/60 pt-2.5 text-[11px]">
         <button
           type="button"
-          onClick={() => setReplyOpen((open) => !open)}
+          onClick={() => {
+            setReplyOpen((open) => !open);
+            setReplyError('');
+          }}
           className="min-h-[32px] rounded-md px-2 font-semibold text-gray-400 transition hover:bg-gray-800/60 hover:text-amber-400"
         >
           {replyOpen ? 'Cancel reply' : '↩ Reply'}
@@ -153,7 +174,10 @@ const CommentItem = ({
         {canReport && (
           <button
             type="button"
-            onClick={() => setReportOpen((open) => !open)}
+            onClick={() => {
+              setReportOpen((open) => !open);
+              setReportError('');
+            }}
             className="min-h-[32px] rounded-md px-2 font-semibold text-gray-400 transition hover:bg-gray-800/60 hover:text-red-400"
           >
             {reportOpen ? 'Cancel report' : '⚑ Report'}
@@ -177,18 +201,29 @@ const CommentItem = ({
       </div>
 
       {replyOpen && (
-        <form onSubmit={handleReply} className="mt-3 space-y-2">
+        <form onSubmit={handleReply} className="mt-3 space-y-2" noValidate>
           <textarea
             value={replyContent}
-            onChange={(event) => setReplyContent(event.target.value)}
+            onChange={(event) => {
+              setReplyContent(event.target.value);
+              if (replyError) setReplyError('');
+            }}
             placeholder={`Reply to ${comment.authorName || 'this comment'}…`}
-            maxLength={5000}
+            maxLength={LIMITS.commentMax}
             rows={3}
-            className="w-full rounded-lg border border-gray-800 bg-[#13171e] px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:border-amber-500/70 focus:outline-none focus:ring-1 focus:ring-amber-500/40"
+            aria-label="Write a reply"
+            aria-invalid={Boolean(replyError)}
+            aria-describedby={replyError ? `reply-error-${comment.id}` : undefined}
+            className={`w-full rounded-lg border bg-[#13171e] px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 ${
+              replyError
+                ? 'border-red-700 focus:border-red-600 focus:ring-red-600/40'
+                : 'border-gray-800 focus:border-amber-500/70 focus:ring-amber-500/40'
+            }`}
           />
+          <FieldError id={`reply-error-${comment.id}`} message={replyError} />
           <button
             type="submit"
-            disabled={submittingReply || !replyContent.trim()}
+            disabled={submittingReply}
             className="min-h-[36px] rounded-lg bg-amber-400 px-3 text-xs font-bold text-black transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {submittingReply ? 'Posting…' : 'Post reply'}
@@ -197,22 +232,37 @@ const CommentItem = ({
       )}
 
       {reportOpen && (
-        <form onSubmit={handleReport} className="mt-3 space-y-2">
-          <label className="block text-[11px] font-semibold text-gray-400">
+        <form onSubmit={handleReport} className="mt-3 space-y-2" noValidate>
+          <label
+            htmlFor={`report-reason-${comment.id}`}
+            className="block text-[11px] font-semibold text-gray-400"
+          >
             Why are you reporting this comment?
           </label>
           <textarea
+            id={`report-reason-${comment.id}`}
             value={reportReason}
-            onChange={(event) => setReportReason(event.target.value)}
+            onChange={(event) => {
+              setReportReason(event.target.value);
+              if (reportError) setReportError('');
+            }}
             placeholder="e.g. Spam, harassment, misinformation…"
-            maxLength={255}
+            maxLength={LIMITS.reportMax}
             rows={2}
-            required
-            className="w-full rounded-lg border border-gray-800 bg-[#13171e] px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:border-red-500/70 focus:outline-none focus:ring-1 focus:ring-red-500/40"
+            aria-invalid={Boolean(reportError)}
+            aria-describedby={
+              reportError ? `report-error-${comment.id}` : undefined
+            }
+            className={`w-full rounded-lg border bg-[#13171e] px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 ${
+              reportError
+                ? 'border-red-700 focus:border-red-600 focus:ring-red-600/40'
+                : 'border-gray-800 focus:border-red-500/70 focus:ring-red-500/40'
+            }`}
           />
+          <FieldError id={`report-error-${comment.id}`} message={reportError} />
           <button
             type="submit"
-            disabled={submittingReport || !reportReason.trim()}
+            disabled={submittingReport}
             className="min-h-[36px] rounded-lg border border-red-800/60 bg-red-950/40 px-3 text-xs font-bold text-red-400 transition hover:bg-red-900/40 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {submittingReport ? 'Submitting…' : 'Submit report'}
@@ -220,7 +270,7 @@ const CommentItem = ({
         </form>
       )}
 
-      {comment.replies?.length > 0 && (
+      {Array.isArray(comment.replies) && comment.replies.length > 0 && (
         <CommentThread
           comments={comment.replies}
           depth={depth + 1}
@@ -238,7 +288,9 @@ const CommentItem = ({
 };
 
 const CommentThread = ({ comments = [], depth = 0, ...threadProps }) => {
-  const visibleComments = removeDeletedComments(comments);
+  const visibleComments = removeDeletedComments(comments).filter(
+    (comment) => comment && typeof comment === 'object'
+  );
 
   return (
     <div

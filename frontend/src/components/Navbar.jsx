@@ -1,29 +1,35 @@
-
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ThemeToggle from './ThemeToggle';
 import NotificationBell from './NotificationBell';
+import { clearAuthStorage, getStoredUser } from '../utils/storage';
 
 const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-  const userName = storedUser.name || storedUser.email || 'User';
-  const userInitials = userName
-    .trim()
-    .split(' ')
-    .filter(Boolean)
-    .map((n) => n[0])
-    .join('')
-    .substring(0, 2)
-    .toUpperCase() || 'U';
+  // Read the signed-in user defensively: a malformed localStorage value must
+  // never crash navigation.
+  const storedUser = getStoredUser();
+  const userName =
+    (typeof storedUser.name === 'string' && storedUser.name.trim()) ||
+    (typeof storedUser.email === 'string' && storedUser.email.trim()) ||
+    'User';
+  const userInitials =
+    userName
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+      .map((n) => n[0])
+      .join('')
+      .substring(0, 2)
+      .toUpperCase() || 'U';
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    navigate('/login');
+    clearAuthStorage();
+    setMenuOpen(false);
+    navigate('/login', { replace: true });
   };
 
   const isCurrent = (path) => location.pathname === path;
@@ -45,6 +51,7 @@ const Navbar = () => {
 
         <nav className="hidden items-center space-x-2 text-sm font-medium lg:flex">
           <button
+            type="button"
             onClick={() => navigate('/dashboard')}
             className={`flex items-center space-x-2 rounded-lg px-3 py-1.5 transition ${
               isCurrent('/dashboard')
@@ -57,6 +64,7 @@ const Navbar = () => {
           </button>
 
           <button
+            type="button"
             onClick={() => navigate('/communities')}
             className={`flex items-center space-x-2 rounded-lg px-3 py-1.5 transition ${
               isCurrent('/communities')
@@ -69,15 +77,29 @@ const Navbar = () => {
           </button>
 
           <button
+            type="button"
             onClick={() => navigate('/analytics')}
-            className={`px-3 py-1.5 rounded-lg flex items-center space-x-2 transition ${
+            className={`flex items-center space-x-2 rounded-lg px-3 py-1.5 transition ${
               isCurrent('/analytics')
                 ? 'bg-gray-800 text-amber-400'
-                : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
+                : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
             }`}
           >
             <span>📊</span>
             <span>Analytics</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/feedback')}
+            className={`flex items-center space-x-2 rounded-lg px-3 py-1.5 transition ${
+              isCurrent('/feedback')
+                ? 'bg-gray-800 text-amber-400'
+                : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
+            }`}
+          >
+            <span>💬</span>
+            <span>Feedback</span>
           </button>
         </nav>
 
@@ -85,6 +107,7 @@ const Navbar = () => {
           <div className="hidden items-center gap-2 lg:flex">
             {!isCurrent('/create-decision') && (
               <button
+                type="button"
                 onClick={() => navigate('/create-decision')}
                 className="min-h-[44px] rounded-lg bg-amber-400 px-3 text-xs font-bold text-black transition hover:bg-amber-300"
               >
@@ -100,6 +123,7 @@ const Navbar = () => {
                 {userName}
               </span>
               <button
+                type="button"
                 onClick={handleLogout}
                 title="Sign out"
                 aria-label="Sign out"
@@ -128,6 +152,7 @@ const Navbar = () => {
       {menuOpen && (
         <nav className="grid gap-2 border-t border-gray-800/80 py-3 lg:hidden">
           <button
+            type="button"
             onClick={() => {
               navigate('/dashboard');
               setMenuOpen(false);
@@ -138,6 +163,7 @@ const Navbar = () => {
           </button>
 
           <button
+            type="button"
             onClick={() => {
               navigate('/communities');
               setMenuOpen(false);
@@ -146,14 +172,32 @@ const Navbar = () => {
           >
             Communities
           </button>
+
           <button
-            onClick={() => { navigate('/analytics'); setMenuOpen(false); }}
+            type="button"
+            onClick={() => {
+              navigate('/analytics');
+              setMenuOpen(false);
+            }}
             className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
           >
             Analytics
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              navigate('/feedback');
+              setMenuOpen(false);
+            }}
+            className="min-h-[44px] rounded-lg px-3 text-left text-sm font-medium text-gray-300 hover:bg-gray-800/60"
+          >
+            Feedback
+          </button>
+
           {!isCurrent('/create-decision') && (
             <button
+              type="button"
               onClick={() => {
                 navigate('/create-decision');
                 setMenuOpen(false);
@@ -167,6 +211,7 @@ const Navbar = () => {
           <div className="flex min-h-[44px] items-center justify-between border-t border-gray-800/80 px-3 pt-2">
             <span className="truncate text-sm text-gray-400">{userName}</span>
             <button
+              type="button"
               onClick={handleLogout}
               className="min-h-[44px] min-w-[44px] rounded-lg text-sm text-gray-300 hover:text-red-400"
             >
