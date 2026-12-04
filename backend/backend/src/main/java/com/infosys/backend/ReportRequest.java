@@ -1,7 +1,9 @@
+
 package com.infosys.backend;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 public class ReportRequest {
@@ -10,6 +12,7 @@ public class ReportRequest {
     private ReportTargetType targetType;
 
     @NotNull(message = "Target ID is required")
+    @Positive(message = "Target ID must be a positive number")
     private Long targetId;
 
     @NotBlank(message = "Report reason is required")

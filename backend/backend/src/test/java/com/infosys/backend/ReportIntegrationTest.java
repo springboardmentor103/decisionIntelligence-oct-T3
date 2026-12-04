@@ -1,8 +1,7 @@
+
 package com.infosys.backend;
 
 import java.time.LocalDateTime;
-
-import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,11 +13,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.transaction.annotation.Transactional;
-
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.jayway.jsonpath.JsonPath;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -116,6 +116,7 @@ class ReportIntegrationTest {
 
     @Test
     void invalidTargetAndBlankReasonAreRejected() throws Exception {
+        // Target does not exist
         mockMvc.perform(post("/api/reports")
                         .header("Authorization", bearer(reporterToken))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -123,6 +124,16 @@ class ReportIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Reported content not found"));
 
+        // Target ID must be positive
+        mockMvc.perform(post("/api/reports")
+                        .header("Authorization", bearer(reporterToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reportBody("COMMENT", 0L, "Invalid target ID")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("Target ID must be a positive number"));
+
+        // Blank report reason
         mockMvc.perform(post("/api/reports")
                         .header("Authorization", bearer(reporterToken))
                         .contentType(MediaType.APPLICATION_JSON)

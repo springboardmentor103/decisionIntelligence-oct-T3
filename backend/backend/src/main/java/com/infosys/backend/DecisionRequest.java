@@ -4,9 +4,14 @@ package com.infosys.backend;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+
 public class DecisionRequest {
 
+    @Size(max = 255, message = "Decision title must be at most 255 characters")
     private String title;
+
     private String description;
     private Long creatorId;
     private Long communityId;
@@ -15,7 +20,9 @@ public class DecisionRequest {
     private String visibility;
     private String choiceType;
     private LocalDateTime deadline;
-    private List<OptionRequest> options;
+
+    private List<@Valid OptionRequest> options;
+
     private String status;
 
     public String getTitle() {
