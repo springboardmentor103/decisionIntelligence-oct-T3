@@ -1,6 +1,7 @@
 package com.infosys.backend;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -15,6 +16,14 @@ public class AnalyticsService {
 
     private static final List<String> STANDARD_CATEGORIES = List.of(
             "Technology", "Career", "Education", "Travel", "Finance", "Lifestyle"
+    );
+
+    private static final List<String> CONSENSUS_BUCKETS = List.of(
+            "High Consensus",
+            "Moderate Consensus",
+            "Leaning Consensus",
+            "Divided / Split",
+            "No Votes Yet"
     );
 
     private final DecisionRepository decisionRepository;
@@ -37,78 +46,139 @@ public class AnalyticsService {
     }
 
     /**
-     * Compute platform-wide analytics overview including:
-     * - Total decisions, votes, users
-     * - Participation rate = (distinct voters / total users) * 100
-     * - Average consensus score across all active/voted decisions
-     * - Daily vote velocity timeline
-     * - Category engagement distribution
-     * - Top active decisions leaderboard
+     * Default platform-wide analytics overview (7-day rolling window, unfiltered).
      */
     @Transactional(readOnly = true)
     public AnalyticsOverviewDTO getPlatformOverview() {
-        long totalDecisions = decisionRepository.count();
-        long totalVotes = voteRepository.count();
+        return getPlatformOverview("7d", null, null, "votes");
+    }
+
+    /**
+     * Compute filtered platform-wide analytics overview including:
+     * - Total decisions, votes, users (scoped when category/status filters are active)
+     * - Participation rate = (distinct voters / total users) * 100
+     * - Average consensus score across voted decisions
+     * - Daily vote velocity timeline (7d, 30d, or all-time window)
+     * - Category engagement distribution
+     * - Consensus health distribution
+     * - Top decisions leaderboard with configurable sort order
+     */
+    @Transactional(readOnly = true)
+    public AnalyticsOverviewDTO getPlatformOverview(String range, String category, String status, String sort) {
+        String normalizedRange = normalizeRange(range);
+        String normalizedCategory = normalizeFilterValue(category);
+        String normalizedStatus = normalizeFilterValue(status);
+        String normalizedSort = normalizeSort(sort);
+        boolean hasFilter = normalizedCategory != null || normalizedStatus != null;
+
         long totalUsers = userRepository.count();
-        long distinctVoters = voteRepository.countDistinctVoters();
-
-        double participationRate = totalUsers > 0
-                ? Math.min(100.0, Math.round(((double) distinctVoters / totalUsers) * 10000.0) / 100.0)
-                : 0.0;
-
-        // Vote Velocity: group all votes by day (last 7 days window + historical)
         List<Vote> allVotes = voteRepository.findAllByOrderByVotedAtAsc();
-        Map<LocalDate, Long> votesByDate = allVotes.stream()
-                .filter(v -> v.getVotedAt() != null)
-                .collect(Collectors.groupingBy(v -> v.getVotedAt().toLocalDate(), Collectors.counting()));
+        List<Decision> allDecisions = decisionRepository.findAll();
+
+        List<Decision> scopedDecisions = allDecisions.stream()
+                .filter(d -> matchesCategory(d, normalizedCategory))
+                .filter(d -> matchesStatus(d, normalizedStatus))
+                .toList();
+
+        Set<Long> scopedDecisionIds = scopedDecisions.stream()
+                .map(Decision::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
 
         LocalDate today = LocalDate.now();
-        LocalDate startDate = today.minusDays(6); // 7-day timeline
+        LocalDate rangeStart = resolveRangeStartDate(normalizedRange, allVotes, today);
+
+        List<Vote> velocityVotes = allVotes.stream()
+                .filter(v -> v.getVotedAt() != null)
+                .filter(v -> !hasFilter || (v.getDecision() != null && scopedDecisionIds.contains(v.getDecision().getId())))
+                .toList();
+
+        Map<LocalDate, Long> votesByDate = velocityVotes.stream()
+                .collect(Collectors.groupingBy(v -> v.getVotedAt().toLocalDate(), Collectors.counting()));
+
         List<VoteVelocityDTO> voteVelocity = new ArrayList<>();
-        for (LocalDate d = startDate; !d.isAfter(today); d = d.plusDays(1)) {
+        for (LocalDate d = rangeStart; !d.isAfter(today); d = d.plusDays(1)) {
             voteVelocity.add(new VoteVelocityDTO(
                     d.format(DateTimeFormatter.ISO_LOCAL_DATE),
                     votesByDate.getOrDefault(d, 0L)
             ));
         }
 
+        // Compute summary totals: preserve exact repository counts when unfiltered,
+        // and scope dynamically when category/status filters are applied.
+        long totalDecisions = hasFilter ? scopedDecisions.size() : decisionRepository.count();
+        long totalVotes;
+        long distinctVoters;
+        if (!hasFilter) {
+            totalVotes = voteRepository.count();
+            distinctVoters = voteRepository.countDistinctVoters();
+        } else {
+            long filteredVoteSum = 0;
+            for (Decision d : scopedDecisions) {
+                filteredVoteSum += voteRepository.countByDecision_Id(d.getId());
+            }
+            totalVotes = filteredVoteSum;
+            distinctVoters = velocityVotes.stream()
+                    .map(Vote::getUser)
+                    .filter(Objects::nonNull)
+                    .map(User::getId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .count();
+        }
+
+        double participationRate = totalUsers > 0
+                ? Math.min(100.0, Math.round(((double) distinctVoters / totalUsers) * 10000.0) / 100.0)
+                : 0.0;
+
         // Category Engagement Breakdown across the 6 standard categories + database categories
-        List<Decision> allDecisions = decisionRepository.findAll();
         Set<String> categoryNames = new LinkedHashSet<>(STANDARD_CATEGORIES);
         categoryRepository.findAll().forEach(cat -> categoryNames.add(cat.getName()));
 
+        List<Decision> categorySourceDecisions = normalizedStatus != null
+                ? allDecisions.stream().filter(d -> matchesStatus(d, normalizedStatus)).toList()
+                : allDecisions;
+
         Map<String, List<Decision>> decisionsByCategory = new HashMap<>();
-        for (Decision d : allDecisions) {
-            String cat = (d.getCategory() != null && d.getCategory().getName() != null)
-                    ? d.getCategory().getName()
-                    : (d.getCommunity() != null && d.getCommunity().getCategory() != null)
-                    ? d.getCommunity().getCategory()
-                    : "Other";
+        for (Decision d : categorySourceDecisions) {
+            String cat = resolveCategoryName(d);
             decisionsByCategory.computeIfAbsent(cat, k -> new ArrayList<>()).add(d);
         }
 
-        List<CategoryEngagementDTO> categoryBreakdown = new ArrayList<>();
+        long categoryTotalVotes = 0;
+        Map<String, Long> categoryVoteTotals = new LinkedHashMap<>();
         for (String catName : categoryNames) {
             List<Decision> catDecisions = decisionsByCategory.getOrDefault(catName, Collections.emptyList());
-            long catDecisionCount = catDecisions.size();
             long catVoteCount = 0;
             for (Decision d : catDecisions) {
                 catVoteCount += voteRepository.countByDecision_Id(d.getId());
             }
+            categoryVoteTotals.put(catName, catVoteCount);
+            categoryTotalVotes += catVoteCount;
+        }
 
-            double percentage = totalVotes > 0
-                    ? Math.round(((double) catVoteCount / totalVotes) * 10000.0) / 100.0
+        long breakdownDenominator = !hasFilter ? totalVotes : categoryTotalVotes;
+        List<CategoryEngagementDTO> categoryBreakdown = new ArrayList<>();
+        for (String catName : categoryNames) {
+            long catDecisionCount = decisionsByCategory.getOrDefault(catName, Collections.emptyList()).size();
+            long catVoteCount = categoryVoteTotals.getOrDefault(catName, 0L);
+            double percentage = breakdownDenominator > 0
+                    ? Math.round(((double) catVoteCount / breakdownDenominator) * 10000.0) / 100.0
                     : 0.0;
-
             categoryBreakdown.add(new CategoryEngagementDTO(catName, catDecisionCount, catVoteCount, percentage));
         }
 
-        // Compute Decision Scores and Top Decisions
-        List<TopDecisionDTO> topDecisions = new ArrayList<>();
+        // Compute Decision Scores, Consensus Health Distribution, and Top Decisions
+        List<TopDecisionDTO> decisionEntries = new ArrayList<>();
+        Map<String, Long> consensusCounts = new LinkedHashMap<>();
+        for (String bucket : CONSENSUS_BUCKETS) {
+            consensusCounts.put(bucket, 0L);
+        }
+
         double consensusSum = 0.0;
         int decisionsWithVotesCount = 0;
 
-        for (Decision d : allDecisions) {
+        for (Decision d : scopedDecisions) {
             List<DecisionOption> options = optionRepository.findByDecisionIdOrderByIdAsc(d.getId());
             List<Long> optionVotes = new ArrayList<>();
             long decTotalVotes = 0;
@@ -121,15 +191,17 @@ public class AnalyticsService {
             double score = calculateConsensusScore(options.size(), optionVotes);
             String rating = getConsensusRating(score, decTotalVotes);
 
+            consensusCounts.put(rating, consensusCounts.getOrDefault(rating, 0L) + 1L);
+
             if (decTotalVotes > 0) {
                 consensusSum += score;
                 decisionsWithVotesCount++;
             }
 
-            String catName = d.getCategory() != null ? d.getCategory().getName() : "General";
+            String catName = resolveCategoryName(d);
             String createdAtStr = d.getCreatedAt() != null ? d.getCreatedAt().toString() : "";
 
-            topDecisions.add(new TopDecisionDTO(
+            decisionEntries.add(new TopDecisionDTO(
                     d.getId(),
                     d.getTitle(),
                     catName,
@@ -142,18 +214,39 @@ public class AnalyticsService {
             ));
         }
 
-        // Sort Top Decisions: descending by total votes, then by consensus score
-        topDecisions.sort(Comparator
-                .comparingLong(TopDecisionDTO::getTotalVotes).reversed()
-                .thenComparing(Comparator.comparingDouble(TopDecisionDTO::getConsensusScore).reversed())
-        );
+        Comparator<TopDecisionDTO> comparator = switch (normalizedSort) {
+            case "consensus" -> Comparator
+                    .comparingDouble(TopDecisionDTO::getConsensusScore).reversed()
+                    .thenComparing(Comparator.comparingLong(TopDecisionDTO::getTotalVotes).reversed());
+            case "divided" -> Comparator
+                    .comparing((TopDecisionDTO dto) -> dto.getTotalVotes() == 0 ? 1 : 0)
+                    .thenComparingDouble(TopDecisionDTO::getConsensusScore)
+                    .thenComparing(Comparator.comparingLong(TopDecisionDTO::getTotalVotes).reversed());
+            case "newest" -> Comparator
+                    .comparing(TopDecisionDTO::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Comparator.comparingLong(TopDecisionDTO::getId).reversed());
+            default -> Comparator
+                    .comparingLong(TopDecisionDTO::getTotalVotes).reversed()
+                    .thenComparing(Comparator.comparingDouble(TopDecisionDTO::getConsensusScore).reversed());
+        };
 
-        // Limit top decisions to top 10
-        List<TopDecisionDTO> limitedTopDecisions = topDecisions.stream().limit(10).toList();
+        decisionEntries.sort(comparator);
+
+        List<TopDecisionDTO> limitedTopDecisions = decisionEntries.stream().limit(10).toList();
 
         double avgConsensus = decisionsWithVotesCount > 0
                 ? Math.round((consensusSum / decisionsWithVotesCount) * 100.0) / 100.0
                 : 0.0;
+
+        long scopedCount = scopedDecisions.size();
+        List<ConsensusDistributionDTO> consensusDistribution = new ArrayList<>();
+        for (String bucket : CONSENSUS_BUCKETS) {
+            long count = consensusCounts.getOrDefault(bucket, 0L);
+            double pct = scopedCount > 0
+                    ? Math.round(((double) count / scopedCount) * 10000.0) / 100.0
+                    : 0.0;
+            consensusDistribution.add(new ConsensusDistributionDTO(bucket, count, pct));
+        }
 
         return new AnalyticsOverviewDTO(
                 totalDecisions,
@@ -163,7 +256,8 @@ public class AnalyticsService {
                 avgConsensus,
                 voteVelocity,
                 categoryBreakdown,
-                limitedTopDecisions
+                limitedTopDecisions,
+                consensusDistribution
         );
     }
 
@@ -240,6 +334,85 @@ public class AnalyticsService {
     }
 
     /**
+     * Generate a clean CSV export of the platform analytics summary, category engagement,
+     * vote velocity timeline, and top decisions leaderboard.
+     */
+    @Transactional(readOnly = true)
+    public String exportPlatformOverviewCsv(String range, String category, String status, String sort) {
+        AnalyticsOverviewDTO overview = getPlatformOverview(range, category, status, sort);
+        StringBuilder csv = new StringBuilder();
+
+        appendCsvRow(csv, "Section", "Metric / Label", "Value / Category", "Details / Votes", "Percentage / Score", "Rating / Status", "Created At");
+        appendCsvRow(csv, "Metadata", "Generated At", LocalDateTime.now().toString(),
+                "Range=" + normalizeRange(range),
+                "Category=" + (normalizeFilterValue(category) != null ? category : "All"),
+                "Status=" + (normalizeFilterValue(status) != null ? status : "All"),
+                "Sort=" + normalizeSort(sort));
+
+        appendCsvRow(csv, "Platform KPI", "Total Decisions", overview.getTotalDecisions(), "", "", "", "");
+        appendCsvRow(csv, "Platform KPI", "Total Votes Cast", overview.getTotalVotes(), "", "", "", "");
+        appendCsvRow(csv, "Platform KPI", "Total Registered Users", overview.getTotalUsers(), "", "", "", "");
+        appendCsvRow(csv, "Platform KPI", "Participation Rate (%)", overview.getParticipationRate(), "", "", "", "");
+        appendCsvRow(csv, "Platform KPI", "Average Consensus Score (%)", overview.getAverageConsensusScore(), "", "", "", "");
+
+        for (CategoryEngagementDTO cat : overview.getCategoryBreakdown()) {
+            appendCsvRow(csv, "Category Breakdown", cat.getCategory(),
+                    cat.getDecisionCount() + " decisions",
+                    cat.getVoteCount() + " votes",
+                    cat.getPercentage() + "%", "", "");
+        }
+
+        for (VoteVelocityDTO vel : overview.getVoteVelocity()) {
+            appendCsvRow(csv, "Vote Velocity", vel.getDate(), vel.getVoteCount(), "votes", "", "", "");
+        }
+
+        int rank = 1;
+        for (TopDecisionDTO dec : overview.getTopDecisions()) {
+            appendCsvRow(csv, "Top Decision #" + rank++,
+                    dec.getTitle(),
+                    dec.getCategory(),
+                    dec.getTotalVotes() + " votes",
+                    dec.getConsensusScore() + "%",
+                    dec.getConsensusRating() + " (" + dec.getStatus() + ")",
+                    dec.getCreatedAt());
+        }
+
+        return csv.toString();
+    }
+
+    /**
+     * Generate a clean CSV export of a single decision's analytics summary,
+     * option-by-option breakdown, and daily voting trend.
+     */
+    @Transactional(readOnly = true)
+    public String exportDecisionAnalyticsCsv(Long decisionId) {
+        DecisionAnalyticsDTO detail = getDecisionAnalytics(decisionId);
+        StringBuilder csv = new StringBuilder();
+
+        appendCsvRow(csv, "Section", "Field / Option / Date", "Value / Votes", "Percentage / Notes");
+        appendCsvRow(csv, "Summary", "Decision ID", detail.getDecisionId(), "");
+        appendCsvRow(csv, "Summary", "Title", detail.getTitle(), "");
+        appendCsvRow(csv, "Summary", "Category", detail.getCategory(), "");
+        appendCsvRow(csv, "Summary", "Community", detail.getCommunityName() != null ? detail.getCommunityName() : "Public", "");
+        appendCsvRow(csv, "Summary", "Status", detail.getStatus(), detail.getChoiceType());
+        appendCsvRow(csv, "Summary", "Total Votes", detail.getTotalVotes(), "");
+        appendCsvRow(csv, "Summary", "Unique Voters", detail.getUniqueVoters(), "");
+        appendCsvRow(csv, "Summary", "Consensus Score (%)", detail.getConsensusScore(), detail.getConsensusRating());
+        appendCsvRow(csv, "Summary", "Created At", detail.getCreatedAt() != null ? detail.getCreatedAt() : "", "");
+        appendCsvRow(csv, "Summary", "Deadline", detail.getDeadline() != null ? detail.getDeadline() : "", "");
+
+        for (OptionAnalyticsDTO opt : detail.getOptionsBreakdown()) {
+            appendCsvRow(csv, "Option Breakdown", opt.getOptionText(), opt.getVoteCount(), opt.getPercentage() + "%");
+        }
+
+        for (VoteVelocityDTO trend : detail.getDailyTrends()) {
+            appendCsvRow(csv, "Daily Trend", trend.getDate(), trend.getVoteCount(), "votes");
+        }
+
+        return csv.toString();
+    }
+
+    /**
      * Normalized Consensus Score Formula:
      * For N options with vote counts V_1, ..., V_N and V = sum(V_i):
      * If V == 0 or N <= 1, consensus = 0.0.
@@ -285,5 +458,95 @@ public class AnalyticsService {
             return "Leaning Consensus";
         }
         return "Divided / Split";
+    }
+
+    private String normalizeRange(String range) {
+        if (range == null || range.isBlank()) {
+            return "7d";
+        }
+        String r = range.trim().toLowerCase(Locale.ROOT);
+        if ("30d".equals(r) || "all".equals(r)) {
+            return r;
+        }
+        return "7d";
+    }
+
+    private String normalizeSort(String sort) {
+        if (sort == null || sort.isBlank()) {
+            return "votes";
+        }
+        String s = sort.trim().toLowerCase(Locale.ROOT);
+        if ("consensus".equals(s) || "divided".equals(s) || "newest".equals(s)) {
+            return s;
+        }
+        return "votes";
+    }
+
+    private String normalizeFilterValue(String value) {
+        if (value == null || value.isBlank() || "all".equalsIgnoreCase(value.trim())) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private String resolveCategoryName(Decision decision) {
+        if (decision.getCategory() != null && decision.getCategory().getName() != null) {
+            return decision.getCategory().getName();
+        }
+        if (decision.getCommunity() != null && decision.getCommunity().getCategory() != null) {
+            return decision.getCommunity().getCategory();
+        }
+        return "General";
+    }
+
+    private boolean matchesCategory(Decision decision, String normalizedCategory) {
+        if (normalizedCategory == null) {
+            return true;
+        }
+        return resolveCategoryName(decision).equalsIgnoreCase(normalizedCategory);
+    }
+
+    private boolean matchesStatus(Decision decision, String normalizedStatus) {
+        if (normalizedStatus == null) {
+            return true;
+        }
+        return decision.getStatus() != null && decision.getStatus().name().equalsIgnoreCase(normalizedStatus);
+    }
+
+    private LocalDate resolveRangeStartDate(String normalizedRange, List<Vote> allVotes, LocalDate today) {
+        if ("30d".equals(normalizedRange)) {
+            return today.minusDays(29);
+        }
+        if ("all".equals(normalizedRange)) {
+            return allVotes.stream()
+                    .map(Vote::getVotedAt)
+                    .filter(Objects::nonNull)
+                    .map(LocalDateTime::toLocalDate)
+                    .min(LocalDate::compareTo)
+                    .orElse(today.minusDays(6));
+        }
+        return today.minusDays(6);
+    }
+
+    private void appendCsvRow(StringBuilder sb, Object... values) {
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(escapeCsvValue(values[i]));
+        }
+        sb.append('\n');
+    }
+
+    private String escapeCsvValue(Object rawValue) {
+        String str = rawValue == null ? "" : String.valueOf(rawValue);
+        // Prevent CSV spreadsheet formula injection while preserving plain negative numbers if needed
+        if (!str.isEmpty() && (str.startsWith("=") || str.startsWith("+") || str.startsWith("@")
+                || str.startsWith("\t") || str.startsWith("\r")
+                || (str.startsWith("-") && !str.matches("^-\\d+(\\.\\d+)?$")))) {
+            str = "'" + str;
+        }
+        String escaped = str.replace("\"", "\"\"");
+        return "\"" + escaped + "\"";
     }
 }

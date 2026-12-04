@@ -12,6 +12,7 @@ public class AnalyticsOverviewDTO {
     private List<VoteVelocityDTO> voteVelocity;
     private List<CategoryEngagementDTO> categoryBreakdown;
     private List<TopDecisionDTO> topDecisions;
+    private List<ConsensusDistributionDTO> consensusDistribution;
 
     public AnalyticsOverviewDTO() {
     }
@@ -21,6 +22,16 @@ public class AnalyticsOverviewDTO {
                                 List<VoteVelocityDTO> voteVelocity,
                                 List<CategoryEngagementDTO> categoryBreakdown,
                                 List<TopDecisionDTO> topDecisions) {
+        this(totalDecisions, totalVotes, totalUsers, participationRate, averageConsensusScore,
+                voteVelocity, categoryBreakdown, topDecisions, List.of());
+    }
+
+    public AnalyticsOverviewDTO(long totalDecisions, long totalVotes, long totalUsers,
+                                double participationRate, double averageConsensusScore,
+                                List<VoteVelocityDTO> voteVelocity,
+                                List<CategoryEngagementDTO> categoryBreakdown,
+                                List<TopDecisionDTO> topDecisions,
+                                List<ConsensusDistributionDTO> consensusDistribution) {
         this.totalDecisions = totalDecisions;
         this.totalVotes = totalVotes;
         this.totalUsers = totalUsers;
@@ -29,6 +40,7 @@ public class AnalyticsOverviewDTO {
         this.voteVelocity = voteVelocity;
         this.categoryBreakdown = categoryBreakdown;
         this.topDecisions = topDecisions;
+        this.consensusDistribution = consensusDistribution;
     }
 
     public long getTotalDecisions() {
@@ -93,5 +105,13 @@ public class AnalyticsOverviewDTO {
 
     public void setTopDecisions(List<TopDecisionDTO> topDecisions) {
         this.topDecisions = topDecisions;
+    }
+
+    public List<ConsensusDistributionDTO> getConsensusDistribution() {
+        return consensusDistribution;
+    }
+
+    public void setConsensusDistribution(List<ConsensusDistributionDTO> consensusDistribution) {
+        this.consensusDistribution = consensusDistribution;
     }
 }

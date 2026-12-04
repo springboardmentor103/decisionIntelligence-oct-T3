@@ -1,4 +1,3 @@
-
 import axios from 'axios';
 
 // Backend base URL configuration (uses VITE_API_BASE_URL if set, otherwise defaults to 8080)
@@ -53,9 +52,32 @@ export const fetchDecisionResults = (decisionId) =>
 export const castVote = (decisionId, optionId, userEmail) =>
   API.post(`/api/decisions/${decisionId}/vote`, { optionId, userEmail });
 
-// Milestone 3: Analytics API Calls (Surya Responsibility)
-export const fetchAnalyticsOverview = () => API.get('/api/analytics/overview');
-export const fetchDecisionAnalytics = (decisionId) => API.get(`/api/analytics/decisions/${decisionId}`);
+// Milestone 3 & 4: Analytics & Reporting API Calls (Surya Responsibility)
+const buildAnalyticsParams = (filters = {}) => {
+  const params = {};
+  if (filters.range) params.range = filters.range;
+  if (filters.category && filters.category !== 'All') params.category = filters.category;
+  if (filters.status && filters.status !== 'ALL') params.status = filters.status;
+  if (filters.sort) params.sort = filters.sort;
+  return params;
+};
+
+export const fetchAnalyticsOverview = (filters = {}) =>
+  API.get('/api/analytics/overview', { params: buildAnalyticsParams(filters) });
+
+export const fetchDecisionAnalytics = (decisionId) =>
+  API.get(`/api/analytics/decisions/${decisionId}`);
+
+export const exportAnalyticsOverviewCsv = (filters = {}) =>
+  API.get('/api/analytics/export/csv', {
+    params: buildAnalyticsParams(filters),
+    responseType: 'blob',
+  });
+
+export const exportDecisionAnalyticsCsv = (decisionId) =>
+  API.get(`/api/analytics/decisions/${decisionId}/export/csv`, {
+    responseType: 'blob',
+  });
 
 // Poll / voting API Calls
 export const getPolls = () => API.get('/api/polls');

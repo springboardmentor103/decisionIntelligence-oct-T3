@@ -14,7 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -119,5 +123,44 @@ class AnalyticsIntegrationTest {
         mockMvc.perform(get("/api/analytics/decisions/99999")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("GET /api/analytics/overview supports range, category, status, and sort query params")
+    void testGetPlatformOverview_Filtered() throws Exception {
+        mockMvc.perform(get("/api/analytics/overview")
+                        .param("range", "30d")
+                        .param("category", "Technology")
+                        .param("status", "ACTIVE")
+                        .param("sort", "consensus")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.voteVelocity", hasSize(30)))
+                .andExpect(jsonPath("$.consensusDistribution").isArray())
+                .andExpect(jsonPath("$.topDecisions").isArray());
+    }
+
+    @Test
+    @DisplayName("GET /api/analytics/export/csv returns downloadable CSV attachment")
+    void testExportOverviewCsv() throws Exception {
+        mockMvc.perform(get("/api/analytics/export/csv")
+                        .param("range", "7d")
+                        .param("category", "Technology"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("decisionhub-analytics-report.csv")))
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(content().string(containsString("Platform KPI")))
+                .andExpect(content().string(containsString("Framework Preference")));
+    }
+
+    @Test
+    @DisplayName("GET /api/analytics/decisions/{id}/export/csv returns downloadable single decision CSV")
+    void testExportDecisionCsv() throws Exception {
+        mockMvc.perform(get("/api/analytics/decisions/" + decision.getId() + "/export/csv"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("decision-" + decision.getId() + "-analytics-report.csv")))
+                .andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(content().string(containsString("Framework Preference")))
+                .andExpect(content().string(containsString("React + Spring Boot")));
     }
 }

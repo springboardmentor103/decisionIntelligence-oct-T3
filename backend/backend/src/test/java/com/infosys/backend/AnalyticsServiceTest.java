@@ -219,4 +219,59 @@ public class AnalyticsServiceTest {
         assertEquals(10L, opt2.getVoteCount());
         assertEquals(25.0, opt2.getPercentage());
     }
+
+    @Test
+    @DisplayName("Platform Overview Filters: 30d window, category, status filter and consensus sort work cleanly")
+    void testGetPlatformOverview_WithFiltersAndSort() {
+        Decision closedCareer = new Decision();
+        ReflectionTestUtils.setField(closedCareer, "id", 2L);
+        closedCareer.setTitle("Remote vs Office");
+        closedCareer.setCategory(new Category("Career"));
+        closedCareer.setStatus(DecisionStatus.CLOSED);
+        closedCareer.setChoiceType(ChoiceType.SINGLE);
+        closedCareer.setCreatedAt(LocalDateTime.now().minusDays(1));
+
+        DecisionOption careerOpt1 = new DecisionOption(closedCareer, "Remote");
+        ReflectionTestUtils.setField(careerOpt1, "id", 50L);
+        DecisionOption careerOpt2 = new DecisionOption(closedCareer, "Office");
+        ReflectionTestUtils.setField(careerOpt2, "id", 60L);
+
+        when(userRepository.count()).thenReturn(10L);
+        when(voteRepository.findAllByOrderByVotedAtAsc()).thenReturn(Collections.emptyList());
+        when(decisionRepository.findAll()).thenReturn(List.of(mockDecision, closedCareer));
+        when(categoryRepository.findAll()).thenReturn(Collections.emptyList());
+        when(optionRepository.findByDecisionIdOrderByIdAsc(2L)).thenReturn(List.of(careerOpt1, careerOpt2));
+        when(voteRepository.countByOption_Id(50L)).thenReturn(10L);
+        when(voteRepository.countByOption_Id(60L)).thenReturn(0L);
+        when(voteRepository.countByDecision_Id(2L)).thenReturn(10L);
+
+        AnalyticsOverviewDTO filtered = analyticsService.getPlatformOverview("30d", "Career", "CLOSED", "consensus");
+
+        assertNotNull(filtered);
+        assertEquals(30, filtered.getVoteVelocity().size());
+        assertEquals(1L, filtered.getTotalDecisions());
+        assertEquals(10L, filtered.getTotalVotes());
+        assertEquals(100.0, filtered.getAverageConsensusScore());
+        assertEquals(1, filtered.getTopDecisions().size());
+        assertEquals("Remote vs Office", filtered.getTopDecisions().get(0).getTitle());
+        assertFalse(filtered.getConsensusDistribution().isEmpty());
+    }
+
+    @Test
+    @DisplayName("CSV Export: Escapes quotes/formula prefixes and includes decision breakdown")
+    void testExportDecisionCsv_Success() {
+        mockDecision.setTitle("=SUM(1,2), \"Quoted\" Decision");
+        when(decisionRepository.findById(1L)).thenReturn(Optional.of(mockDecision));
+        when(optionRepository.findByDecisionIdOrderByIdAsc(1L)).thenReturn(List.of(optA, optB));
+        when(voteRepository.countDistinctVotersByDecision_Id(1L)).thenReturn(5L);
+        when(voteRepository.countByOption_Id(10L)).thenReturn(4L);
+        when(voteRepository.countByOption_Id(20L)).thenReturn(1L);
+        when(voteRepository.findByDecision_IdOrderByVotedAtAsc(1L)).thenReturn(Collections.emptyList());
+
+        String csv = analyticsService.exportDecisionAnalyticsCsv(1L);
+
+        assertTrue(csv.contains("\"'=SUM(1,2), \"\"Quoted\"\" Decision\""));
+        assertTrue(csv.contains("\"Option Breakdown\",\"Spring Boot\",\"4\",\"80.0%\""));
+        assertTrue(csv.contains("\"Consensus Score (%)\",\"60.0\",\"Moderate Consensus\""));
+    }
 }
