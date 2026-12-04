@@ -24,6 +24,7 @@ import {
 import {
   getApiErrorMessage,
   isConflictError,
+  isNotFoundError,
   isUnauthorizedError,
   toSafeArray,
   toSafeString,
@@ -240,6 +241,14 @@ test('isUnauthorizedError and isConflictError detect status codes', () => {
   assert.equal(isUnauthorizedError({ response: { status: 403 } }), false);
   assert.equal(isConflictError({ response: { status: 409 } }), true);
   assert.equal(isConflictError({}), false);
+});
+
+test('isNotFoundError detects only 404 responses', () => {
+  assert.equal(isNotFoundError({ response: { status: 404 } }), true);
+  assert.equal(isNotFoundError({ response: { status: 403 } }), false);
+  assert.equal(isNotFoundError({ response: { status: 500 } }), false);
+  assert.equal(isNotFoundError({}), false);
+  assert.equal(isNotFoundError(null), false);
 });
 
 test('toSafeArray and toSafeString coerce defensively', () => {

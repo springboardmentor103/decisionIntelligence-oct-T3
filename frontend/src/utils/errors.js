@@ -44,6 +44,9 @@ export const isUnauthorizedError = (error) =>
 export const isConflictError = (error) =>
   error?.response?.status === 409;
 
+export const isNotFoundError = (error) =>
+  error?.response?.status === 404;
+
 /**
  * Coerce an API payload into a safe array without throwing on null/objects.
  */

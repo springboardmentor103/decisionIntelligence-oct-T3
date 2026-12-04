@@ -8,7 +8,11 @@ import OptionComparison from '../components/OptionComparison';
 import DiscussionSection from '../components/DiscussionSection';
 import { getChoiceType, normalizeDecision } from '../utils/voting';
 import { getCurrentUserId, isAdmin } from '../utils/auth';
-import { getApiErrorMessage, isUnauthorizedError } from '../utils/errors';
+import {
+  getApiErrorMessage,
+  isNotFoundError,
+  isUnauthorizedError,
+} from '../utils/errors';
 import { clearAuthStorage, hasStoredToken } from '../utils/storage';
 import { validateVoteSelection } from '../utils/validation';
 import FeedbackModal from '../components/FeedbackModal';
@@ -70,6 +74,13 @@ const Poll = () => {
       if (isUnauthorizedError(err)) {
         clearAuthStorage();
         navigate('/login', { replace: true });
+        return;
+      }
+
+      // A missing poll is a normal outcome, not a failure worth surfacing as a
+      // raw Axios status. Other errors keep their meaningful API messages.
+      if (isNotFoundError(err)) {
+        setError('Poll not found.');
         return;
       }
 
