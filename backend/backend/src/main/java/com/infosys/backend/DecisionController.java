@@ -1,3 +1,4 @@
+
 package com.infosys.backend;
 
 import java.util.ArrayList;
@@ -21,6 +22,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/decisions")
@@ -61,7 +64,7 @@ public class DecisionController {
     @PostMapping
     @Transactional
     public ResponseEntity<?> createDecision(
-            @RequestBody DecisionRequest request,
+            @Valid @RequestBody DecisionRequest request,
             @AuthenticationPrincipal UserDetails authenticatedUser) {
 
         if (request.getTitle() == null || request.getTitle().isBlank()) {
@@ -87,8 +90,6 @@ public class DecisionController {
             return ResponseEntity.status(401).body("Authenticated user was not found");
         }
 
-        // Develop's category auto-creation keeps name-based poll creation working
-        // while still honouring an explicit categoryId when supplied.
         Category category = null;
         if (request.getCategoryId() != null) {
             category = categoryRepository.findById(request.getCategoryId()).orElse(null);
@@ -192,7 +193,7 @@ public class DecisionController {
     @Transactional
     public ResponseEntity<?> updateDecision(
             @PathVariable Long id,
-            @RequestBody DecisionRequest request) {
+            @Valid @RequestBody DecisionRequest request) {
 
         Decision decision = decisionRepository.findById(id).orElse(null);
 

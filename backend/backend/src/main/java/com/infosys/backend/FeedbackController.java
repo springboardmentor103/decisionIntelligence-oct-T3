@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/feedback")
 public class FeedbackController {
@@ -25,7 +27,7 @@ public class FeedbackController {
     @PostMapping
     public ResponseEntity<FeedbackResponse> submitFeedback(
             @AuthenticationPrincipal UserPrincipal principal,
-            @RequestBody FeedbackRequest request) {
+            @Valid @RequestBody FeedbackRequest request) {
 
         FeedbackResponse response = feedbackService.createFeedback(
                 principal.getId(),

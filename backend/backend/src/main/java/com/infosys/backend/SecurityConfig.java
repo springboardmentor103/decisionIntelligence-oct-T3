@@ -43,6 +43,11 @@ public class SecurityConfig {
                     response.setContentType("application/json");
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     response.getWriter().write("{\"message\":\"Unauthorized\"}");
+                }).accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setContentType("application/json");
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.getWriter().write(
+                        "{\"message\":\"Administrator or moderator role required\"}");
                 }))
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -58,6 +63,7 @@ public class SecurityConfig {
                     "/api/decisions/*/results",
                     "/api/analytics/**"
                 ).permitAll()
+                .requestMatchers("/api/admin/**").hasAnyRole("MODERATOR", "ADMIN")
 
                 // Comments, reports, moderation/admin APIs, notifications,
                 // feedback and voting all require an authenticated user; role
