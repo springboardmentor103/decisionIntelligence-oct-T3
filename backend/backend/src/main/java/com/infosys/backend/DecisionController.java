@@ -193,12 +193,38 @@ public class DecisionController {
     @Transactional
     public ResponseEntity<?> updateDecision(
             @PathVariable Long id,
-            @Valid @RequestBody DecisionRequest request) {
+            @Valid @RequestBody DecisionRequest request,
+            @AuthenticationPrincipal UserDetails authenticatedUser) {
+
+        if (authenticatedUser == null) {
+            return ResponseEntity.status(401)
+                    .body(Map.of("message", "Authentication is required"));
+        }
 
         Decision decision = decisionRepository.findById(id).orElse(null);
 
         if (decision == null) {
             return ResponseEntity.notFound().build();
+        }
+
+        Long currentUserId = authenticatedUser instanceof UserPrincipal principal
+                ? principal.getId()
+                : null;
+
+        boolean admin = authenticatedUser.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_ADMIN"::equals);
+
+        boolean creator = currentUserId != null
+                && decision.getCreator() != null
+                && Objects.equals(decision.getCreator().getId(), currentUserId);
+
+        // Editing follows the same policy as deletion: the creator or an
+        // administrator. Moderators do not automatically gain edit rights.
+        if (!creator && !admin) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "message",
+                    "Only the poll creator or an administrator can update this poll"));
         }
 
         if (request.getTitle() != null) {

@@ -1,7 +1,8 @@
 import API from './api';
+import { getStoredToken } from '../utils/storage';
 
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
+  const token = getStoredToken();
   if (!token) {
     throw new Error('You must be signed in to access decisions.');
   }

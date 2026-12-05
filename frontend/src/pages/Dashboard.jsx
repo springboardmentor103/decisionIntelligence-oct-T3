@@ -1,8 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import decisionService from '../services/decisionService';
 import { getChoiceType, getVotePercentage, normalizeDecision } from '../utils/voting';
 import { getCurrentUserId, isAdmin } from '../utils/auth';
+import { clearAuthStorage, getStoredUser } from '../utils/storage';
+import { getApiErrorMessage } from '../utils/errors';
+import { validateVoteSelection } from '../utils/validation';
 import ThemeToggle from '../components/ThemeToggle';
 
 const isDecisionOpen = (decision) =>
@@ -42,8 +45,12 @@ const Dashboard = () => {
   const [submittingVote, setSubmittingVote] = useState({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [deletingDecisionId, setDeletingDecisionId] = useState(null);
+  const [updatingDecisionId, setUpdatingDecisionId] = useState(null);
+  const [voteErrors, setVoteErrors] = useState({});
+  const [decisionsReloadKey, setDecisionsReloadKey] = useState(0);
 
-  const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+  const toastTimerRef = useRef(null);
+  const storedUser = getStoredUser();
   const userName = storedUser.name || storedUser.email || 'User';
   const userInitials =
     userName
@@ -55,13 +62,23 @@ const Dashboard = () => {
       .substring(0, 2)
       .toUpperCase() || 'U';
 
-  // Trigger floating toast notification
+  // Trigger floating toast notification, clearing any previous timer so a
+  // fast sequence of messages cannot leave a stale timer behind.
   const showToast = (msg) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     setToastMessage(msg);
-    setTimeout(() => {
+    toastTimerRef.current = window.setTimeout(() => {
       setToastMessage('');
+      toastTimerRef.current = null;
     }, 3000);
   };
+
+  useEffect(
+    () => () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -90,15 +107,14 @@ const Dashboard = () => {
         }
       } catch (err) {
         if (err.response?.status === 401) {
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
+          clearAuthStorage();
           if (!cancelled) navigate('/login', { replace: true });
         } else if (!cancelled) {
           setDecisionsError(
-            err.response?.data?.message ||
-            (typeof err.response?.data === 'string' ? err.response.data : null) ||
-            err.message ||
-            'Unable to load decisions from the server.'
+            getApiErrorMessage(
+              err,
+              'Unable to load decisions from the server.'
+            )
           );
         }
       } finally {
@@ -110,7 +126,7 @@ const Dashboard = () => {
     return () => {
       cancelled = true;
     };
-  }, [navigate]);
+  }, [navigate, decisionsReloadKey]);
 
   const handleVoteToggle = (decisionId, optionId) => {
     const target = decisions.find((decision) => decision.id === decisionId);
@@ -125,14 +141,25 @@ const Dashboard = () => {
         : [optionId];
       return { ...current, [decisionId]: next };
     });
+    setVoteErrors((current) => ({ ...current, [decisionId]: '' }));
   };
 
   const handleVote = async (decisionId) => {
     const target = decisions.find((decision) => decision.id === decisionId);
     const optionIds = voteSelections[decisionId] || [];
     if (!target || target.hasVoted || !isDecisionOpen(target)
-      || optionIds.length === 0 || submittingVote[decisionId]) return;
+      || submittingVote[decisionId]) return;
 
+    const selectionError = validateVoteSelection(optionIds, {
+      choiceType: target.choiceType,
+      availableOptionIds: (target.options || []).map((option) => option.id),
+    });
+    if (selectionError) {
+      setVoteErrors((current) => ({ ...current, [decisionId]: selectionError }));
+      return;
+    }
+
+    setVoteErrors((current) => ({ ...current, [decisionId]: '' }));
     setSubmittingVote((current) => ({ ...current, [decisionId]: true }));
     let voteSubmitted = false;
     try {
@@ -152,35 +179,16 @@ const Dashboard = () => {
       showToast('✓ Vote recorded');
     } catch (err) {
       if (err.response?.status === 401) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        clearAuthStorage();
         navigate('/login', { replace: true });
         return;
       }
-      const errorMessage =
-        err.response?.data?.message ||
-        (typeof err.response?.data === 'string' ? err.response.data : null) ||
-        err.message ||
-        'Unable to submit your vote.';
+      const errorMessage = getApiErrorMessage(err, 'Unable to submit your vote.');
       showToast(voteSubmitted
         ? `Vote recorded, but results could not be refreshed: ${errorMessage}`
         : errorMessage);
     } finally {
       setSubmittingVote((current) => ({ ...current, [decisionId]: false }));
-    }
-  };
-
-  const handleCloseDecision = async (index) => {
-    const decision = decisions[index];
-    const newStatus = decision.status === 'CLOSED' ? 'ACTIVE' : 'CLOSED';
-    try {
-      await decisionService.updateDecision(decision.id, { status: newStatus });
-      setDecisions((current) => current.map((item, itemIndex) => (
-        itemIndex === index ? { ...item, status: newStatus } : item
-      )));
-      showToast(`Poll status updated to ${newStatus}`);
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Unable to update this decision.');
     }
   };
 
@@ -190,6 +198,28 @@ const Dashboard = () => {
     admin ||
     (currentUserId != null &&
       Number(currentUserId) === Number(decision?.creatorId));
+  // Status changes are presentation-gated to the creator/admin. The backend
+  // PUT endpoint must still enforce this (tracked separately as a backend gap).
+  const canManageDecision = (decision) => canDeleteDecision(decision);
+
+  const handleCloseDecision = async (index) => {
+    const decision = decisions[index];
+    if (!canManageDecision(decision) || updatingDecisionId != null) return;
+
+    const newStatus = decision.status === 'CLOSED' ? 'ACTIVE' : 'CLOSED';
+    setUpdatingDecisionId(decision.id);
+    try {
+      await decisionService.updateDecision(decision.id, { status: newStatus });
+      setDecisions((current) => current.map((item, itemIndex) => (
+        itemIndex === index ? { ...item, status: newStatus } : item
+      )));
+      showToast(`Poll status updated to ${newStatus}`);
+    } catch (err) {
+      showToast(getApiErrorMessage(err, 'Unable to update this decision.'));
+    } finally {
+      setUpdatingDecisionId(null);
+    }
+  };
 
   const handleDeleteDecision = async (index) => {
     const decision = decisions[index];
@@ -209,11 +239,7 @@ const Dashboard = () => {
       setDecisions((current) => current.filter((item) => item.id !== decision.id));
       showToast('Poll deleted successfully');
     } catch (err) {
-      showToast(
-        (typeof err.response?.data === 'string'
-          ? err.response.data
-          : err.response?.data?.message) || 'Unable to delete this poll.'
-      );
+      showToast(getApiErrorMessage(err, 'Unable to delete this poll.'));
     } finally {
       setDeletingDecisionId(null);
     }
@@ -264,8 +290,7 @@ const Dashboard = () => {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearAuthStorage();
     navigate('/login');
   };
 
@@ -277,9 +302,10 @@ const Dashboard = () => {
     .map((item, originalIndex) => ({ ...item, originalIndex }))
     .filter((item) => {
       const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
+      const query = searchQuery.toLowerCase();
       const matchesSearch =
-        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (item.description && item.description.toLowerCase().includes(searchQuery.toLowerCase()));
+        String(item.title || '').toLowerCase().includes(query) ||
+        String(item.description || '').toLowerCase().includes(query);
       return matchesCategory && matchesSearch;
     })
     .sort((a, b) => {
@@ -419,8 +445,18 @@ const Dashboard = () => {
       {/* Main Container */}
       <main className="mx-auto max-w-6xl px-4 py-8 space-y-10 sm:px-6">
         {decisionsError && (
-          <div className="p-3 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-sm">
-            {decisionsError}
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-800/50 bg-red-950/40 p-3 text-sm text-red-400"
+          >
+            <span>{decisionsError}</span>
+            <button
+              type="button"
+              onClick={() => setDecisionsReloadKey((key) => key + 1)}
+              className="rounded-lg bg-red-900/60 px-3 py-1.5 text-xs font-bold text-red-100 transition hover:bg-red-800"
+            >
+              Retry
+            </button>
           </div>
         )}
         {voteStatusWarning && (
@@ -542,18 +578,33 @@ const Dashboard = () => {
                         </span>
                         
                         <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => handleCloseDecision(item.originalIndex)}
-                            title={statusIsClosed ? 'Reopen Voting' : 'Close Poll'}
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded border transition ${
-                              statusIsClosed
-                                ? 'bg-red-500/10 text-red-400 border-red-500/20'
-                                : 'bg-emerald-400/10 text-emerald-400 border-emerald-400/20 hover:border-amber-400'
-                            }`}
-                          >
-                            {item.status || 'ACTIVE'}
-                          </button>
-                          
+                          {canManageDecision(item) ? (
+                            <button
+                              onClick={() => handleCloseDecision(item.originalIndex)}
+                              disabled={updatingDecisionId === item.id}
+                              title={statusIsClosed ? 'Reopen Voting' : 'Close Poll'}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded border transition disabled:opacity-50 ${
+                                statusIsClosed
+                                  ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                                  : 'bg-emerald-400/10 text-emerald-400 border-emerald-400/20 hover:border-amber-400'
+                              }`}
+                            >
+                              {updatingDecisionId === item.id
+                                ? 'Updating…'
+                                : item.status || 'ACTIVE'}
+                            </button>
+                          ) : (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                statusIsClosed
+                                  ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                                  : 'bg-emerald-400/10 text-emerald-400 border-emerald-400/20'
+                              }`}
+                            >
+                              {item.status || 'ACTIVE'}
+                            </span>
+                          )}
+
                           {canDeleteDecision(item) && (
                             <button
                               type="button"
@@ -634,6 +685,11 @@ const Dashboard = () => {
                               ? 'Voting closed'
                               : 'Submit vote'}
                       </button>
+                      {voteErrors[item.id] && (
+                        <p role="alert" className="mt-2 text-[11px] font-medium text-red-400">
+                          {voteErrors[item.id]}
+                        </p>
+                      )}
                     </div>
 
                     {/* Footer */}

@@ -1,22 +1,50 @@
 import axios from 'axios';
+import { clearAuthStorage, getStoredToken } from '../utils/storage';
 
 // Backend base URL configuration (uses VITE_API_BASE_URL if set, otherwise defaults to 8080)
 const API = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+const AUTH_ENDPOINTS = ['/api/auth/login', '/api/auth/register'];
+
 API.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
+    const token = getStoredToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
   },
   (error) => Promise.reject(error)
+);
+
+// Centralised expired-session handling. Individual pages still show their own
+// contextual errors, but every 401 now clears stale credentials exactly once.
+API.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const url = error?.config?.url || '';
+    const isAuthRequest = AUTH_ENDPOINTS.some((endpoint) => url.includes(endpoint));
+
+    if (status === 401 && !isAuthRequest) {
+      clearAuthStorage();
+
+      if (typeof window !== 'undefined') {
+        const { pathname } = window.location;
+        if (pathname !== '/login' && pathname !== '/register') {
+          window.location.assign('/login');
+        }
+      }
+    }
+
+    return Promise.reject(error);
+  }
 );
 
 // Auth API Calls
@@ -49,8 +77,17 @@ export const createDecision = (decisionData) => API.post('/api/decisions', decis
 export const fetchDecisionResults = (decisionId) =>
   API.get(`/api/decisions/${decisionId}/results`);
 
-export const castVote = (decisionId, optionId, userEmail) =>
-  API.post(`/api/decisions/${decisionId}/vote`, { optionId, userEmail });
+/**
+ * Accept a single id or an array and always send the canonical `optionIds`
+ * payload. Previously some callers sent `optionId` and others `optionIds`,
+ * which made multi-select voting behave inconsistently.
+ */
+export const castVote = (decisionId, optionIdOrIds) => {
+  const optionIds = Array.isArray(optionIdOrIds)
+    ? optionIdOrIds
+    : [optionIdOrIds];
+  return API.post(`/api/decisions/${decisionId}/vote`, { optionIds });
+};
 
 // Milestone 3 & 4: Analytics & Reporting API Calls (Surya Responsibility)
 const buildAnalyticsParams = (filters = {}) => {
