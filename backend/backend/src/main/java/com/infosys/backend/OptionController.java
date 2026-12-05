@@ -1,3 +1,4 @@
+
 package com.infosys.backend;
 
 import java.util.List;
@@ -13,12 +14,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/options")
 @CrossOrigin(origins = {
-    "http://localhost:5173",
-    "http://localhost:5174",
-    "http://localhost:5175"
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://localhost:5175"
 })
 public class OptionController {
 
@@ -30,7 +33,8 @@ public class OptionController {
 
     // 1. Create an option for a decision
     @PostMapping
-    public ResponseEntity<?> createOption(@RequestBody OptionRequest request) {
+    public ResponseEntity<?> createOption(
+            @Valid @RequestBody OptionRequest request) {
 
         if (request.getOptionText() == null ||
                 request.getOptionText().isBlank()) {
@@ -52,7 +56,9 @@ public class OptionController {
                     .body("Decision not found");
         }
 
-        DecisionOption option = new DecisionOption(decision, request.getOptionText().trim());
+        DecisionOption option = new DecisionOption(
+                decision,
+                request.getOptionText().trim());
 
         DecisionOption savedOption = optionRepository.save(option);
 

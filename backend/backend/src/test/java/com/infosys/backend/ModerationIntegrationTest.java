@@ -2,8 +2,7 @@ package com.infosys.backend;
 
 import java.time.LocalDateTime;
 
-import com.jayway.jsonpath.JsonPath;
-
+import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,14 +12,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.transaction.annotation.Transactional;
-
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.jayway.jsonpath.JsonPath;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -147,9 +146,10 @@ class ModerationIntegrationTest {
 
     @Test
     void unauthenticatedModerationReturns401() throws Exception {
-        mockMvc.perform(patch("/api/admin/decisions/{id}/flag", decision.getId()))
-                .andExpect(status().isUnauthorized());
-    }
+         mockMvc.perform(patch("/api/admin/decisions/{id}/flag", decision.getId()))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Unauthorized"));
+}
 
     private User createUser(String email, String role) {
         User user = new User("Moderation User", email, passwordEncoder.encode("password"));
