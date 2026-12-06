@@ -30,6 +30,9 @@ class AuthIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
+    private CustomUserDetailsService userDetailsService;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Test
@@ -52,6 +55,8 @@ class AuthIntegrationTest {
         assertThat(saved.getPassword()).isNotEqualTo(" secret123 ");
         assertThat(saved.getPassword()).startsWith("$2");
         assertThat(passwordEncoder.matches(" secret123 ", saved.getPassword())).isTrue();
+        assertThat(userDetailsService.loadUserByUsername(" NEWUSER@TEST.COM ").getUsername())
+                .isEqualTo("newuser@test.com");
 
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

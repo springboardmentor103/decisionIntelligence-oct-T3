@@ -10,13 +10,17 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,7 +53,11 @@ class AnalyticsIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private JwtUtils jwtUtils;
+
     private Decision decision;
+    private String creatorToken;
 
     @BeforeEach
     void setUp() {
@@ -58,6 +66,7 @@ class AnalyticsIntegrationTest {
                 "admin@decisionhub.com",
                 passwordEncoder.encode("password123")
         ));
+        creatorToken = jwtUtils.generateToken(creator);
 
         User voter = userRepository.save(new User(
                 "Active Voter",
@@ -89,7 +98,7 @@ class AnalyticsIntegrationTest {
     @Test
     @DisplayName("GET /api/analytics/overview returns aggregated platform statistics")
     void testGetPlatformOverview() throws Exception {
-        mockMvc.perform(get("/api/analytics/overview")
+        mockMvc.perform(authenticatedGet("/api/analytics/overview")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalDecisions").isNumber())
@@ -105,7 +114,7 @@ class AnalyticsIntegrationTest {
     @Test
     @DisplayName("GET /api/analytics/decisions/{id} returns drill-down analytics for an existing decision")
     void testGetDecisionAnalytics_Success() throws Exception {
-        mockMvc.perform(get("/api/analytics/decisions/" + decision.getId())
+        mockMvc.perform(authenticatedGet("/api/analytics/decisions/" + decision.getId())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.decisionId").value(decision.getId()))
@@ -120,7 +129,7 @@ class AnalyticsIntegrationTest {
     @Test
     @DisplayName("GET /api/analytics/decisions/99999 returns 404 for non-existent decision")
     void testGetDecisionAnalytics_NotFound() throws Exception {
-        mockMvc.perform(get("/api/analytics/decisions/99999")
+        mockMvc.perform(authenticatedGet("/api/analytics/decisions/99999")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound());
     }
@@ -128,7 +137,7 @@ class AnalyticsIntegrationTest {
     @Test
     @DisplayName("GET /api/analytics/overview supports range, category, status, and sort query params")
     void testGetPlatformOverview_Filtered() throws Exception {
-        mockMvc.perform(get("/api/analytics/overview")
+        mockMvc.perform(authenticatedGet("/api/analytics/overview")
                         .param("range", "30d")
                         .param("category", "Technology")
                         .param("status", "ACTIVE")
@@ -143,7 +152,7 @@ class AnalyticsIntegrationTest {
     @Test
     @DisplayName("GET /api/analytics/export/csv returns downloadable CSV attachment")
     void testExportOverviewCsv() throws Exception {
-        mockMvc.perform(get("/api/analytics/export/csv")
+        mockMvc.perform(authenticatedGet("/api/analytics/export/csv")
                         .param("range", "7d")
                         .param("category", "Technology"))
                 .andExpect(status().isOk())
@@ -156,11 +165,43 @@ class AnalyticsIntegrationTest {
     @Test
     @DisplayName("GET /api/analytics/decisions/{id}/export/csv returns downloadable single decision CSV")
     void testExportDecisionCsv() throws Exception {
-        mockMvc.perform(get("/api/analytics/decisions/" + decision.getId() + "/export/csv"))
+        mockMvc.perform(authenticatedGet(
+                        "/api/analytics/decisions/" + decision.getId() + "/export/csv"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Disposition", containsString("decision-" + decision.getId() + "-analytics-report.csv")))
                 .andExpect(content().contentTypeCompatibleWith("text/csv"))
                 .andExpect(content().string(containsString("Framework Preference")))
                 .andExpect(content().string(containsString("React + Spring Boot")));
+    }
+
+    @Test
+    @DisplayName("Analytics requires JWT while CORS permits both local frontend origins")
+    void testAnalyticsAuthenticationAndCorsPreflight() throws Exception {
+        mockMvc.perform(get("/api/analytics/overview")
+                        .header("Origin", "http://localhost:5173"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(
+                        "Access-Control-Allow-Origin", "http://localhost:5173"));
+
+        for (String origin : List.of("http://localhost:5173", "http://127.0.0.1:5173")) {
+            for (String method : List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")) {
+                mockMvc.perform(options("/api/analytics/export/csv")
+                                .header("Origin", origin)
+                                .header("Access-Control-Request-Method", method)
+                                .header("Access-Control-Request-Headers", "Authorization,Content-Type"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                        .andExpect(header().string("Access-Control-Allow-Credentials", "true"))
+                        .andExpect(header().string(
+                                "Access-Control-Allow-Methods", containsString(method)))
+                        .andExpect(header().string(
+                                "Access-Control-Allow-Headers",
+                                allOf(containsString("Authorization"), containsString("Content-Type"))));
+            }
+        }
+    }
+
+    private MockHttpServletRequestBuilder authenticatedGet(String path) {
+        return get(path).header("Authorization", "Bearer " + creatorToken);
     }
 }

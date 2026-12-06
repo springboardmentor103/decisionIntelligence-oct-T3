@@ -100,6 +100,7 @@ const CreateDecision = () => {
           <label className="block text-sm font-medium text-gray-300 mb-1.5">Title *</label>
           <input
             type="text"
+            maxLength={255}
             className="w-full px-3 py-2.5 bg-[#0b0e14] text-white placeholder-gray-500 border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-400/30 focus:border-cyan-400/60"
             placeholder="e.g., Which framework to use for Milestone 2?"
             value={title}

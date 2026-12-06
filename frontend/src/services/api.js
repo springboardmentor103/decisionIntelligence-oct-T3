@@ -1,8 +1,11 @@
 import axios from 'axios';
 
-// Backend base URL configuration (uses VITE_API_BASE_URL if set, otherwise defaults to 8080)
+// Endpoint paths include /api, so keep the base URL at the server origin.
+const configuredBaseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+const API_BASE_URL = configuredBaseURL.replace(/\/+$/, '').replace(/(?:\/api)+$/i, '');
+
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -11,12 +14,28 @@ const API = axios.create({
 API.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
-    if (token) {
+    const requestPath = new URL(config.url, config.baseURL || API.defaults.baseURL).pathname;
+    const isPublicAuthRequest = ['/api/auth/login', '/api/auth/register'].includes(requestPath);
+    if (isPublicAuthRequest) {
+      delete config.headers.Authorization;
+      delete config.headers.authorization;
+    } else if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
   },
   (error) => Promise.reject(error)
+);
+
+API.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+    }
+    return Promise.reject(error);
+  }
 );
 
 // Auth API Calls

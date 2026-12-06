@@ -4,6 +4,7 @@ import decisionService from '../services/decisionService';
 import { getChoiceType, getVotePercentage, normalizeDecision } from '../utils/voting';
 import { getCurrentUserId, isAdmin } from '../utils/auth';
 import ThemeToggle from '../components/ThemeToggle';
+import DiscussionSection from '../components/DiscussionSection';
 
 const isDecisionOpen = (decision) =>
   decision?.status === 'ACTIVE'
@@ -42,6 +43,7 @@ const Dashboard = () => {
   const [submittingVote, setSubmittingVote] = useState({});
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [deletingDecisionId, setDeletingDecisionId] = useState(null);
+  const [openDiscussionId, setOpenDiscussionId] = useState(null);
 
   const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
   const userName = storedUser.name || storedUser.email || 'User';
@@ -643,6 +645,32 @@ const Dashboard = () => {
                         {isClosed ? 'Voting Closed' : item.hasVoted ? 'Voted' : 'Select options'}
                       </span>
                     </div>
+                    <button
+                      type="button"
+                      aria-expanded={openDiscussionId === item.id}
+                      onClick={() => setOpenDiscussionId(
+                        (currentId) => currentId === item.id ? null : item.id
+                      )}
+                      className="mt-3 min-h-[36px] rounded-lg border border-gray-700 px-3 text-xs font-semibold text-gray-300 transition hover:border-amber-400/60 hover:text-amber-300"
+                    >
+                      {openDiscussionId === item.id ? 'Hide discussion' : '💬 Discussion'}
+                    </button>
+                    {openDiscussionId === item.id && (
+                      <div className="mt-4">
+                        <DiscussionSection
+                          key={item.id}
+                          decisionId={item.id}
+                          flagged={Boolean(item.flagged)}
+                          onDecisionFlagged={() => setDecisions((current) =>
+                            current.map((decision) =>
+                              decision.id === item.id
+                                ? { ...decision, flagged: true }
+                                : decision
+                            )
+                          )}
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}
