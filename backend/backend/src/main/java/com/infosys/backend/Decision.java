@@ -59,10 +59,10 @@ public class Decision {
     private DecisionStatus status = DecisionStatus.ACTIVE;
 
     @Column(name = "is_flagged", nullable = false)
-    private boolean flagged = false;
+    private boolean isFlagged = false;
 
     @Column(name = "is_deleted", nullable = false)
-    private boolean deleted = false;
+    private boolean isDeleted = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "choice_type", nullable = false, length = 20)
@@ -184,19 +184,19 @@ public class Decision {
     }
 
     public boolean isFlagged() {
-        return flagged;
+        return isFlagged;
     }
 
     public void setFlagged(boolean flagged) {
-        this.flagged = flagged;
+        this.isFlagged = flagged;
     }
 
     public boolean isDeleted() {
-        return deleted;
+        return isDeleted;
     }
 
     public void setDeleted(boolean deleted) {
-        this.deleted = deleted;
+        this.isDeleted = deleted;
     }
 
     public ChoiceType getChoiceType() {

@@ -7,6 +7,7 @@ import { clearAuthStorage, getStoredUser } from '../utils/storage';
 import { getApiErrorMessage } from '../utils/errors';
 import { validateVoteSelection } from '../utils/validation';
 import ThemeToggle from '../components/ThemeToggle';
+import DiscussionSection from '../components/DiscussionSection';
 
 const isDecisionOpen = (decision) =>
   decision?.status === 'ACTIVE'
@@ -48,6 +49,7 @@ const Dashboard = () => {
   const [updatingDecisionId, setUpdatingDecisionId] = useState(null);
   const [voteErrors, setVoteErrors] = useState({});
   const [decisionsReloadKey, setDecisionsReloadKey] = useState(0);
+  const [openDiscussionId, setOpenDiscussionId] = useState(null);
 
   const toastTimerRef = useRef(null);
   const storedUser = getStoredUser();
@@ -699,6 +701,32 @@ const Dashboard = () => {
                         {isClosed ? 'Voting Closed' : item.hasVoted ? 'Voted' : 'Select options'}
                       </span>
                     </div>
+                    <button
+                      type="button"
+                      aria-expanded={openDiscussionId === item.id}
+                      onClick={() => setOpenDiscussionId(
+                        (currentId) => currentId === item.id ? null : item.id
+                      )}
+                      className="mt-3 min-h-[36px] rounded-lg border border-gray-700 px-3 text-xs font-semibold text-gray-300 transition hover:border-amber-400/60 hover:text-amber-300"
+                    >
+                      {openDiscussionId === item.id ? 'Hide discussion' : '💬 Discussion'}
+                    </button>
+                    {openDiscussionId === item.id && (
+                      <div className="mt-4">
+                        <DiscussionSection
+                          key={item.id}
+                          decisionId={item.id}
+                          flagged={Boolean(item.flagged)}
+                          onDecisionFlagged={() => setDecisions((current) =>
+                            current.map((decision) =>
+                              decision.id === item.id
+                                ? { ...decision, flagged: true }
+                                : decision
+                            )
+                          )}
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}

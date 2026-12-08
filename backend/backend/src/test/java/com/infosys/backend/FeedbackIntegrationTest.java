@@ -1,5 +1,6 @@
-
 package com.infosys.backend;
+
+import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,13 +12,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import org.springframework.transaction.annotation.Transactional;
-
-import com.jayway.jsonpath.JsonPath;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -70,21 +69,18 @@ class FeedbackIntegrationTest {
 
     @Test
     void invalidRatingAndBlankMessageAreRejected() throws Exception {
-        // Rating greater than 5
         mockMvc.perform(post("/api/feedback")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":6,\"message\":\"Out of range\"}"))
                 .andExpect(status().isBadRequest());
 
-        // Blank feedback message
         mockMvc.perform(post("/api/feedback")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"rating\":5,\"message\":\"  \"}"))
                 .andExpect(status().isBadRequest());
 
-        // Missing rating
         mockMvc.perform(post("/api/feedback")
                         .header("Authorization", bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { isModerator } from '../utils/auth';
 import { getErrorMessage } from '../services/discussionService';
+import useTheme from '../context/useTheme';
 
 const flattenComments = (nodes) =>
   (Array.isArray(nodes) ? nodes : []).flatMap((node) => [
@@ -19,6 +20,8 @@ const ModerationPanel = ({
   const [busyCommentId, setBusyCommentId] = useState(null);
   const [flagging, setFlagging] = useState(false);
   const [notice, setNotice] = useState(null);
+  const { theme } = useTheme();
+  const isDarkMode = theme === 'dark';
 
   // Server-side authorization is authoritative; this only hides the controls.
   if (!isModerator()) return null;
@@ -62,12 +65,18 @@ const ModerationPanel = ({
   return (
     <section
       aria-label="Moderation panel"
-      className="rounded-2xl border border-amber-900/50 bg-[#13171e] p-4 sm:p-5"
+      className={`rounded-2xl border p-4 sm:p-5 ${
+        isDarkMode
+          ? 'border-amber-900/50 bg-[#13171e]'
+          : 'border-amber-300 bg-amber-50'
+      }`}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-bold text-amber-400">🛡 Moderation panel</h2>
-          <p className="mt-0.5 text-[11px] text-gray-500">
+          <h2 className={`text-sm font-bold ${
+            isDarkMode ? 'text-amber-400' : 'text-amber-800'
+          }`}>🛡 Moderation panel</h2>
+          <p className={`mt-0.5 text-[11px] ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
             Visible to administrators and moderators only.
           </p>
         </div>
@@ -75,7 +84,11 @@ const ModerationPanel = ({
           type="button"
           onClick={handleFlag}
           disabled={flagged || flagging || disabled}
-          className="min-h-[36px] rounded-lg border border-amber-800/60 bg-amber-950/30 px-3 text-[11px] font-bold text-amber-400 transition hover:bg-amber-900/40 disabled:cursor-not-allowed disabled:opacity-50"
+          className={`min-h-[36px] rounded-lg border px-3 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            isDarkMode
+              ? 'border-amber-800/60 bg-amber-950/30 text-amber-400 hover:bg-amber-900/40'
+              : 'border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200'
+          }`}
         >
           {flagged
             ? '🚩 Flagged for review'
@@ -98,11 +111,15 @@ const ModerationPanel = ({
         </p>
       )}
 
-      <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+      <div className={`mb-2 text-[10px] font-bold uppercase tracking-wider ${
+        isDarkMode ? 'text-gray-400' : 'text-slate-600'
+      }`}>
         Comments ({targets.length})
       </div>
       {targets.length === 0 ? (
-        <p className="text-xs text-gray-500">No comments to moderate yet.</p>
+        <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
+          No comments to moderate yet.
+        </p>
       ) : (
         <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
           {targets.map((comment) => {
@@ -111,13 +128,21 @@ const ModerationPanel = ({
             return (
               <li
                 key={comment.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-800/80 bg-[#0d0f12] px-3 py-2"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 ${
+                  isDarkMode
+                    ? 'border-gray-800/80 bg-[#0d0f12]'
+                    : 'border-slate-200 bg-white'
+                }`}
               >
                 <div className="min-w-0 flex-1">
-                  <span className="text-[11px] font-semibold text-gray-300">
+                  <span className={`text-[11px] font-semibold ${
+                    isDarkMode ? 'text-gray-300' : 'text-slate-800'
+                  }`}>
                     {comment.authorName || 'Unknown user'}
                   </span>
-                  <p className="truncate text-[11px] text-gray-500">
+                  <p className={`truncate text-[11px] ${
+                    isDarkMode ? 'text-gray-400' : 'text-slate-600'
+                  }`}>
                     {comment.content}
                   </p>
                 </div>

@@ -29,7 +29,6 @@ public interface DecisionRepository extends JpaRepository<Decision, Long> {
 
     List<Decision> findAllByOrderByCreatedAtDesc();
 
-    // Used by NotificationService to find polls whose deadline is approaching.
     List<Decision> findByStatusAndDeadlineBetween(
             DecisionStatus status,
             LocalDateTime start,

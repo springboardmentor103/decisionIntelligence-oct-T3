@@ -1,12 +1,12 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+﻿import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import CreateDecision from './pages/CreateDecision';
 import Communities from './pages/Communities';
 import Analytics from './pages/Analytics';
-import Poll from './pages/Poll';
 import Feedback from './pages/Feedback';
+import Poll from './pages/Poll';
 import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider } from './context/ThemeContext';
 import { hasStoredToken } from './utils/storage';
@@ -52,10 +52,10 @@ function App() {
           {/* Milestone 3: Surya's Analytics & Insights Dashboard */}
           <Route path="/analytics" element={<RequireAuth><RouteBoundary label="Analytics"><Analytics /></RouteBoundary></RequireAuth>} />
 
-          <Route path="/polls/:id" element={<RequireAuth><RouteBoundary label="Poll"><Poll /></RouteBoundary></RequireAuth>} />
-
-          {/* Milestone 3: Feedback workflow (previously present but unreachable) */}
+          {/* Milestone 3: Feedback workflow */}
           <Route path="/feedback" element={<RequireAuth><RouteBoundary label="Feedback"><Feedback /></RouteBoundary></RequireAuth>} />
+
+          <Route path="/polls/:id" element={<RequireAuth><RouteBoundary label="Poll"><Poll /></RouteBoundary></RequireAuth>} />
 
           <Route path="/" element={<HomeRedirect />} />
           <Route path="*" element={<HomeRedirect />} />

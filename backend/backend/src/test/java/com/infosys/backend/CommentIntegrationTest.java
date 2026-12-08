@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +42,9 @@ class CommentIntegrationTest {
 
     @Autowired
     private CommentRepository commentRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -189,6 +193,67 @@ class CommentIntegrationTest {
 
         mockMvc.perform(delete("/api/comments/{id}", 1L))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void commentsNotifyOwnersAndNotificationReadActionsWork() throws Exception {
+        User commenter = createUser("commenter@test.com", null);
+        String commenterToken = login(commenter.getEmail(), "password");
+
+        MvcResult rootResult = mockMvc.perform(post("/api/decisions/{id}/comments", decision.getId())
+                        .header("Authorization", bearer(commenterToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"A new comment\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        Long rootId = idFrom(rootResult);
+        Notification creatorNotification = notificationRepository
+                .findByUser_IdOrderByCreatedAtDesc(author.getId())
+                .get(0);
+        assertThat(creatorNotification.getType()).isEqualTo(NotificationType.COMMENT);
+
+        mockMvc.perform(post("/api/decisions/{id}/comments", decision.getId())
+                        .header("Authorization", bearer(authorToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"A reply\",\"parentId\":" + rootId + "}"))
+                .andExpect(status().isCreated());
+
+        assertThat(notificationRepository
+                .findByUser_IdOrderByCreatedAtDesc(commenter.getId()))
+                .singleElement()
+                .satisfies(notification ->
+                        assertThat(notification.getType()).isEqualTo(NotificationType.REPLY));
+
+        mockMvc.perform(post("/api/decisions/{id}/comments", decision.getId())
+                        .header("Authorization", bearer(commenterToken))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Another comment\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/notifications")
+                        .header("Authorization", bearer(authorToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        mockMvc.perform(get("/api/notifications/unread-count")
+                        .header("Authorization", bearer(authorToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(2));
+
+        mockMvc.perform(patch("/api/notifications/{id}/read", creatorNotification.getId())
+                        .header("Authorization", bearer(authorToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.read").value(true));
+
+        mockMvc.perform(patch("/api/notifications/read-all")
+                        .header("Authorization", bearer(authorToken)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/notifications/unread-count")
+                        .header("Authorization", bearer(authorToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unreadCount").value(0));
     }
 
     @Test

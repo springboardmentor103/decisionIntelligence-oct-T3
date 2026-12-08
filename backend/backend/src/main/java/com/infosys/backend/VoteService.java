@@ -19,15 +19,18 @@ public class VoteService {
     private final DecisionOptionRepository optionRepository;
     private final VoteRepository voteRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public VoteService(DecisionRepository decisionRepository,
                        DecisionOptionRepository optionRepository,
                        VoteRepository voteRepository,
-                       UserRepository userRepository) {
+                       UserRepository userRepository,
+                       NotificationService notificationService) {
         this.decisionRepository = decisionRepository;
         this.optionRepository = optionRepository;
         this.voteRepository = voteRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -126,6 +129,9 @@ public class VoteService {
             option.incrementVoteCount();
             optionRepository.save(option);
         }
+
+        notificationService.notifyVoteMilestone(
+                decision, voteRepository.countDistinctVotersByDecision_Id(pollId));
 
         return new VoteResponse(
                 "Vote submitted successfully", pollId, true);

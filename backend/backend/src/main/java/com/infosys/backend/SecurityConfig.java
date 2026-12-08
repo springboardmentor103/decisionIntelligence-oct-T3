@@ -53,15 +53,14 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                // Public browsing, auth, H2 console and analytics endpoints.
+                // Public browsing, authentication and the H2 console.
                 .requestMatchers(
                     "/api/auth/**",
                     "/h2-console/**",
                     "/api/categories/**",
                     "/api/communities/**",
                     "/api/decisions/public/**",
-                    "/api/decisions/*/results",
-                    "/api/analytics/**"
+                    "/api/decisions/*/results"
                 ).permitAll()
                 .requestMatchers("/api/admin/**").hasAnyRole("MODERATOR", "ADMIN")
 
@@ -78,14 +77,13 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // Broad origin patterns support the configurable frontend URL
-        // (VITE_API_BASE_URL) as well as the local dev ports.
-        configuration.setAllowedOriginPatterns(List.of("*"));
+        configuration.setAllowedOrigins(List.of(
+            "http://localhost:5173",
+            "http://127.0.0.1:5173"));
         configuration.setAllowedMethods(
-            List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-        configuration.setAllowedHeaders(
-            List.of("Authorization", "Content-Type", "Accept", "X-Requested-With", "Origin"));
-        configuration.setExposedHeaders(List.of("Authorization"));
+            List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

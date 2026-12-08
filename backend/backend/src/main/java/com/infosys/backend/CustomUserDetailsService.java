@@ -1,6 +1,8 @@
 
 package com.infosys.backend;
 
+import java.util.Locale;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -16,10 +18,11 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String email)
             throws UsernameNotFoundException {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
 
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new UsernameNotFoundException(
-                        "User not found with email: " + email
+                        "User not found with email: " + normalizedEmail
                 ));
 
         return org.springframework.security.core.userdetails.User

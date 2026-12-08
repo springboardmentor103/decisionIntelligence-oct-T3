@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import ThemeToggle from './ThemeToggle';
 import NotificationBell from './NotificationBell';
@@ -98,7 +98,7 @@ const Navbar = () => {
                 : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
             }`}
           >
-            <span>💬</span>
+            <span>?</span>
             <span>Feedback</span>
           </button>
         </nav>
@@ -183,7 +183,6 @@ const Navbar = () => {
           >
             Analytics
           </button>
-
           <button
             type="button"
             onClick={() => {
@@ -194,7 +193,6 @@ const Navbar = () => {
           >
             Feedback
           </button>
-
           {!isCurrent('/create-decision') && (
             <button
               type="button"
@@ -225,3 +223,5 @@ const Navbar = () => {
 };
 
 export default Navbar;
+
+

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import discussionService, { getErrorMessage } from '../services/discussionService';
 import { removeDeletedComments } from '../utils/comments';
 import { FieldError } from './FormFeedback';
@@ -7,6 +7,7 @@ import {
   validateComment,
   validateReportReason,
 } from '../utils/validation';
+import useTheme from '../context/useTheme';
 
 const formatTimestamp = (value) => {
   if (!value) return '';
@@ -37,6 +38,8 @@ const CommentItem = ({
   const [reportError, setReportError] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const { theme } = useTheme();
+  const isDarkMode = theme === 'dark';
 
   const isPlaceholder = Boolean(comment.hidden);
   const isOwner =
@@ -123,29 +126,39 @@ const CommentItem = ({
   };
 
   return (
-    <article className="rounded-xl border border-gray-800/80 bg-[#0d0f12] p-3.5 sm:p-4">
+    <article className={`rounded-xl border p-3.5 sm:p-4 ${
+      isDarkMode
+        ? 'border-gray-800/80 bg-[#0d0f12]'
+        : 'border-slate-200 bg-slate-50'
+    }`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[11px] font-bold text-black">
             {(comment.authorName || 'U').trim().charAt(0).toUpperCase()}
           </div>
-          <span className="truncate text-xs font-semibold text-gray-200">
+          <span className={`truncate text-xs font-semibold ${
+            isDarkMode ? 'text-gray-200' : 'text-slate-800'
+          }`}>
             {comment.authorName || 'Unknown user'}
           </span>
           {isOwner && (
-            <span className="rounded bg-gray-800 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-gray-400">
+            <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+              isDarkMode ? 'bg-gray-800 text-gray-300' : 'bg-slate-200 text-slate-600'
+            }`}>
               You
             </span>
           )}
         </div>
-        <time className="text-[10px] text-gray-500">
+        <time className={`text-[10px] ${isDarkMode ? 'text-gray-500' : 'text-slate-500'}`}>
           {formatTimestamp(comment.createdAt)}
         </time>
       </div>
 
       <p
         className={`mt-2.5 whitespace-pre-wrap break-words text-sm leading-relaxed ${
-          isPlaceholder ? 'italic text-gray-500' : 'text-gray-300'
+          isPlaceholder
+            ? 'italic text-gray-500'
+            : isDarkMode ? 'text-gray-300' : 'text-slate-700'
         }`}
       >
         {comment.content}
@@ -153,20 +166,30 @@ const CommentItem = ({
 
       {comment.hidden && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <span className="rounded border border-amber-800/50 bg-amber-950/30 px-2 py-0.5 text-[10px] font-semibold text-amber-400">
+          <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+            isDarkMode
+              ? 'border-amber-800/50 bg-amber-950/30 text-amber-400'
+              : 'border-amber-300 bg-amber-100 text-amber-800'
+          }`}>
             Hidden by moderator
           </span>
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-800/60 pt-2.5 text-[11px]">
+      <div className={`mt-3 flex flex-wrap items-center gap-2 border-t pt-2.5 text-[11px] ${
+        isDarkMode ? 'border-gray-800/60' : 'border-slate-200'
+      }`}>
         <button
           type="button"
           onClick={() => {
             setReplyOpen((open) => !open);
             setReplyError('');
           }}
-          className="min-h-[32px] rounded-md px-2 font-semibold text-gray-400 transition hover:bg-gray-800/60 hover:text-amber-400"
+          className={`min-h-[32px] rounded-md px-2 font-semibold transition hover:text-amber-500 ${
+            isDarkMode
+              ? 'text-gray-400 hover:bg-gray-800/60'
+              : 'text-slate-600 hover:bg-slate-200'
+          }`}
         >
           {replyOpen ? 'Cancel reply' : '↩ Reply'}
         </button>
@@ -178,14 +201,18 @@ const CommentItem = ({
               setReportOpen((open) => !open);
               setReportError('');
             }}
-            className="min-h-[32px] rounded-md px-2 font-semibold text-gray-400 transition hover:bg-gray-800/60 hover:text-red-400"
+            className={`min-h-[32px] rounded-md px-2 font-semibold transition hover:text-red-500 ${
+              isDarkMode
+                ? 'text-gray-400 hover:bg-gray-800/60'
+                : 'text-slate-600 hover:bg-slate-200'
+            }`}
           >
             {reportOpen ? 'Cancel report' : '⚑ Report'}
           </button>
         )}
 
         {isReported && (
-          <span className="text-[10px] text-gray-500">Reported by you</span>
+          <span className={`text-[10px] ${isDarkMode ? 'text-gray-500' : 'text-slate-500'}`}>Reported by you</span>
         )}
 
         {canDelete && (
@@ -193,7 +220,11 @@ const CommentItem = ({
             type="button"
             onClick={handleDelete}
             disabled={deleting}
-            className="min-h-[32px] rounded-md px-2 font-semibold text-gray-400 transition hover:bg-gray-800/60 hover:text-red-400 disabled:opacity-40"
+            className={`min-h-[32px] rounded-md px-2 font-semibold transition hover:text-red-500 disabled:opacity-40 ${
+              isDarkMode
+                ? 'text-gray-400 hover:bg-gray-800/60'
+                : 'text-slate-600 hover:bg-slate-200'
+            }`}
           >
             {deleting ? 'Deleting…' : 'Delete'}
           </button>
@@ -214,10 +245,12 @@ const CommentItem = ({
             aria-label="Write a reply"
             aria-invalid={Boolean(replyError)}
             aria-describedby={replyError ? `reply-error-${comment.id}` : undefined}
-            className={`w-full rounded-lg border bg-[#13171e] px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 ${
+            className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
               replyError
                 ? 'border-red-700 focus:border-red-600 focus:ring-red-600/40'
-                : 'border-gray-800 focus:border-amber-500/70 focus:ring-amber-500/40'
+                : isDarkMode
+                  ? 'border-gray-800 bg-[#13171e] text-gray-200 placeholder-gray-500 focus:border-amber-500/70 focus:ring-amber-500/40'
+                  : 'border-slate-300 bg-white text-slate-800 placeholder-slate-400 focus:border-amber-500/70 focus:ring-amber-500/40'
             }`}
           />
           <FieldError id={`reply-error-${comment.id}`} message={replyError} />
@@ -235,7 +268,9 @@ const CommentItem = ({
         <form onSubmit={handleReport} className="mt-3 space-y-2" noValidate>
           <label
             htmlFor={`report-reason-${comment.id}`}
-            className="block text-[11px] font-semibold text-gray-400"
+            className={`block text-[11px] font-semibold ${
+              isDarkMode ? 'text-gray-400' : 'text-slate-600'
+            }`}
           >
             Why are you reporting this comment?
           </label>
@@ -253,10 +288,12 @@ const CommentItem = ({
             aria-describedby={
               reportError ? `report-error-${comment.id}` : undefined
             }
-            className={`w-full rounded-lg border bg-[#13171e] px-3 py-2 text-sm text-gray-200 placeholder-gray-600 focus:outline-none focus:ring-1 ${
+            className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
               reportError
                 ? 'border-red-700 focus:border-red-600 focus:ring-red-600/40'
-                : 'border-gray-800 focus:border-red-500/70 focus:ring-red-500/40'
+                : isDarkMode
+                  ? 'border-gray-800 bg-[#13171e] text-gray-200 placeholder-gray-500 focus:border-red-500/70 focus:ring-red-500/40'
+                  : 'border-slate-300 bg-white text-slate-800 placeholder-slate-400 focus:border-red-500/70 focus:ring-red-500/40'
             }`}
           />
           <FieldError id={`report-error-${comment.id}`} message={reportError} />
