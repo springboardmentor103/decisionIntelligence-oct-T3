@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { fetchDecisionResults, castVote } from '../services/api';
 import OptionComparison from './OptionComparison';
 import ThemeToggle from './ThemeToggle';
+import { getApiErrorMessage, isUnauthorizedError, toSafeArray } from '../utils/errors';
 
 const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
   const [result, setResult] = useState(null);
@@ -10,45 +11,60 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
   const [votingOptionId, setVotingOptionId] = useState(null);
   const [voteMessage, setVoteMessage] = useState(null);
 
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
   const loadResults = useCallback(async () => {
     if (!decisionId) return;
+
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+
     setLoading(true);
     setError(null);
+
     try {
       const response = await fetchDecisionResults(decisionId);
-      setResult(response.data);
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      setResult(response?.data && typeof response.data === 'object' ? response.data : null);
     } catch (err) {
-      console.error('Failed to load decision results:', err);
-      setError(err.response?.data?.message || 'Failed to retrieve voting results. Please try again.');
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      if (isUnauthorizedError(err)) return;
+      setError(
+        getApiErrorMessage(
+          err,
+          'Failed to retrieve voting results. Please try again.'
+        )
+      );
     } finally {
-      setLoading(false);
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [decisionId]);
 
   useEffect(() => {
-    let active = true;
-    if (isOpen && decisionId) {
-      (async () => {
-        try {
-          const response = await fetchDecisionResults(decisionId);
-          if (active) {
-            setResult(response.data);
-            setLoading(false);
-            setError(null);
-            setVoteMessage(null);
-          }
-        } catch (err) {
-          if (active) {
-            setError(err.response?.data?.message || 'Failed to retrieve voting results. Please try again.');
-            setLoading(false);
-          }
-        }
-      })();
-    }
+    mountedRef.current = true;
     return () => {
-      active = false;
+      mountedRef.current = false;
+      requestIdRef.current += 1;
     };
-  }, [isOpen, decisionId]);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !decisionId) return;
+
+    const run = async () => {
+      setVoteMessage(null);
+      await loadResults();
+    };
+    run();
+
+    return () => {
+      // A newer decision was opened (or the modal closed); ignore stale data.
+      requestIdRef.current += 1;
+    };
+  }, [isOpen, decisionId, loadResults]);
 
   // Close on Escape key
   useEffect(() => {
@@ -61,22 +77,28 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
 
   if (!isOpen) return null;
 
+  const options = toSafeArray(result?.options);
+
   const handleVote = async (optionId) => {
+    if (votingOptionId !== null) return;
+
     setVotingOptionId(optionId);
     setVoteMessage(null);
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
+
     try {
-      const response = await castVote(decisionId, optionId, user.email);
-      setResult(response.data);
+      await castVote(decisionId, [optionId]);
+      await loadResults();
+      if (!mountedRef.current) return;
       setVoteMessage({ type: 'success', text: 'Your vote has been recorded!' });
       if (onVoteSuccess) onVoteSuccess(decisionId);
     } catch (err) {
+      if (!mountedRef.current) return;
       setVoteMessage({
         type: 'error',
-        text: err.response?.data?.message || 'Vote could not be registered.',
+        text: getApiErrorMessage(err, 'Vote could not be registered.'),
       });
     } finally {
-      setVotingOptionId(null);
+      if (mountedRef.current) setVotingOptionId(null);
     }
   };
 
@@ -95,6 +117,7 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <ThemeToggle compact />
             <button
+              type="button"
               onClick={loadResults}
               disabled={loading}
               title="Refresh results"
@@ -103,7 +126,9 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
               🔄
             </button>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close results modal"
               className="text-gray-400 hover:text-white text-lg p-1.5 rounded-lg hover:bg-gray-800 transition leading-none"
             >
               ✕
@@ -119,10 +144,11 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
               <p className="text-xs text-gray-400 font-mono">Aggregating live vote tallies...</p>
             </div>
           ) : error ? (
-            <div className="py-8 text-center space-y-3">
+            <div role="alert" className="py-8 text-center space-y-3">
               <div className="text-3xl">⚠️</div>
               <p className="text-sm text-red-400">{error}</p>
               <button
+                type="button"
                 onClick={loadResults}
                 className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-xs font-semibold rounded-lg text-white transition"
               >
@@ -138,19 +164,19 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
                     {result.category || 'General'}
                   </span>
                   <span className="text-gray-500">•</span>
-                  <span className="text-gray-400">{result.communityName}</span>
+                  <span className="text-gray-400">{result.communityName || 'Public'}</span>
                   <span className="text-gray-500">•</span>
                   <span className={`px-2 py-0.5 rounded font-mono ${
                     result.status === 'ACTIVE'
                       ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                       : 'bg-gray-800 text-gray-400'
                   }`}>
-                    {result.status}
+                    {result.status || 'ACTIVE'}
                   </span>
                 </div>
 
                 <h3 className="text-base font-bold text-white leading-snug">
-                  {result.decisionTitle}
+                  {result.decisionTitle || 'Decision results'}
                 </h3>
 
                 {result.description && (
@@ -166,7 +192,7 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
                       Total Votes Recorded
                     </span>
                     <span className="text-base font-extrabold text-white font-mono">
-                      {result.totalVotes}
+                      {Number(result.totalVotes) || 0}
                     </span>
                   </div>
                   <div>
@@ -174,7 +200,7 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
                       Options Count
                     </span>
                     <span className="text-base font-extrabold text-white font-mono">
-                      {result.options?.length || 0}
+                      {options.length}
                     </span>
                   </div>
                 </div>
@@ -183,6 +209,7 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
               {/* Vote feedback message */}
               {voteMessage && (
                 <div
+                  role={voteMessage.type === 'error' ? 'alert' : 'status'}
                   className={`p-3 rounded-lg text-xs font-medium border ${
                     voteMessage.type === 'success'
                       ? 'bg-emerald-950/40 text-emerald-300 border-emerald-800/50'
@@ -202,26 +229,27 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
                   </span>
                 </div>
 
-                {result.options?.length === 0 ? (
+                {options.length === 0 ? (
                   <p className="text-xs text-gray-500 italic py-4 text-center">
                     No options configured for this decision.
                   </p>
                 ) : (
                   <>
                     <OptionComparison
-                      options={result.options}
+                      options={options}
                       totalVotes={result.totalVotes}
                     />
                     {result.status === 'ACTIVE' && (
                       <div className="flex flex-wrap gap-2">
-                        {result.options.map((opt) => (
+                        {options.map((opt) => (
                           <button
-                            key={opt.optionId}
-                            onClick={() => handleVote(opt.optionId)}
+                            key={opt.optionId ?? opt.id}
+                            type="button"
+                            onClick={() => handleVote(opt.optionId ?? opt.id)}
                             disabled={votingOptionId !== null}
-                            className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 border border-amber-400/20 rounded-lg px-3 py-2 hover:bg-amber-400/5 disabled:opacity-50"
+                            className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 border border-amber-400/20 rounded-lg px-3 py-2 hover:bg-amber-400/5 disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            Vote for {opt.optionName}
+                            Vote for {opt.optionName ?? opt.optionText ?? 'option'}
                           </button>
                         ))}
                       </div>
@@ -237,6 +265,7 @@ const ResultModal = ({ decisionId, isOpen, onClose, onVoteSuccess }) => {
         <div className="px-6 py-3 bg-[#0d0f12] border-t border-gray-800 flex items-center justify-between text-xs text-gray-400">
           <span className="text-[11px]">Calculated via live database records</span>
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-white font-medium transition text-xs"
           >

@@ -1,5 +1,11 @@
-const DecisionCard = ({ decision, onViewResults, onVoteOption }) => {
+const DecisionCard = ({
+  decision,
+  onViewResults,
+  onVoteOption,
+  voting = false,
+}) => {
   const isActive = decision.status === 'ACTIVE';
+  const options = Array.isArray(decision.options) ? decision.options : [];
 
   return (
     <div className="bg-[#13171e] border border-gray-800/80 rounded-2xl p-5 hover:border-gray-700 transition-all duration-200 hover:shadow-xl hover:shadow-black/40 flex flex-col justify-between group">
@@ -33,9 +39,9 @@ const DecisionCard = ({ decision, onViewResults, onVoteOption }) => {
         {/* Options Preview */}
         <div className="space-y-1.5 mb-4">
           <div className="text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1">
-            Options ({decision.options?.length || 0})
+            Options ({options.length})
           </div>
-          {decision.options?.slice(0, 3).map((opt) => (
+          {options.slice(0, 3).map((opt) => (
             <div
               key={opt.id}
               className="flex items-center justify-between p-2 rounded-lg bg-[#0d0f12] border border-gray-800/80 text-xs"
@@ -49,18 +55,20 @@ const DecisionCard = ({ decision, onViewResults, onVoteOption }) => {
                 </span>
                 {isActive && onVoteOption && (
                   <button
+                    type="button"
                     onClick={() => onVoteOption(decision.id, opt.id)}
-                    className="text-[10px] px-2 py-0.5 rounded bg-amber-400/10 text-amber-400 hover:bg-amber-400 hover:text-black font-semibold transition"
+                    disabled={voting}
+                    className="text-[10px] px-2 py-0.5 rounded bg-amber-400/10 text-amber-400 hover:bg-amber-400 hover:text-black font-semibold transition disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    Vote
+                    {voting ? 'Voting…' : 'Vote'}
                   </button>
                 )}
               </div>
             </div>
           ))}
-          {decision.options?.length > 3 && (
+          {options.length > 3 && (
             <span className="text-[10px] text-gray-500 italic block pl-1">
-              +{decision.options.length - 3} more options
+              +{options.length - 3} more options
             </span>
           )}
         </div>

@@ -1,15 +1,16 @@
-
-const NotificationDropdown = ({
-  notifications,
-  loading,
-  error,
-  onMarkAsRead,
-  onMarkAllAsRead,
-  markingNotification,
+﻿const NotificationDropdown = ({
+  notifications = [],
+  loading = false,
+  error = '',
+  onMarkAsRead = () => {},
+  onMarkAllAsRead = () => {},
+  markingNotification = {},
+  onRetry,
 }) => {
-  const unreadCount = notifications.filter(
-    (item) => !item.read
-  ).length;
+  const items = Array.isArray(notifications)
+    ? notifications.filter((item) => item && typeof item === 'object')
+    : [];
+  const unreadCount = items.filter((item) => !item.read).length;
 
   return (
     <div className="absolute right-0 top-full z-[100] mt-3 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-[#13171e]">
@@ -37,21 +38,29 @@ const NotificationDropdown = ({
 
       {/* Notification list */}
       <div className="max-h-[380px] overflow-y-auto">
-
         {loading ? (
           <p className="p-6 text-center text-sm text-gray-600 dark:text-gray-400">
             Loading notifications...
           </p>
         ) : error ? (
-          <p className="p-6 text-center text-sm text-red-600 dark:text-red-400">
-            {error}
-          </p>
-        ) : notifications.length === 0 ? (
+          <div role="alert" className="space-y-3 p-6 text-center">
+            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-bold text-amber-700 transition hover:bg-gray-200 dark:bg-gray-800 dark:text-amber-400 dark:hover:bg-gray-700"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        ) : items.length === 0 ? (
           <p className="p-6 text-center text-sm text-gray-600 dark:text-gray-400">
             You're all caught up!
           </p>
         ) : (
-          notifications.map((item) => (
+          items.map((item) => (
             <div
               key={item.id}
               className={`border-b border-gray-200 px-4 py-4 transition hover:bg-gray-100 dark:border-gray-800/70 dark:hover:bg-gray-800/40 ${
@@ -65,7 +74,6 @@ const NotificationDropdown = ({
                 </div>
 
                 <div className="min-w-0 flex-1">
-
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold text-gray-900 dark:text-white">
                       {item.title || 'New activity'}
@@ -89,16 +97,15 @@ const NotificationDropdown = ({
                       <button
                         type="button"
                         onClick={() => onMarkAsRead(item.id)}
-                        disabled={Boolean(markingNotification[item.id])}
+                        disabled={Boolean(markingNotification?.[item.id])}
                         className="text-xs font-semibold text-amber-700 hover:text-amber-800 disabled:opacity-50 dark:text-amber-400 dark:hover:text-amber-300"
                       >
-                        {markingNotification[item.id]
+                        {markingNotification?.[item.id]
                           ? 'Saving...'
                           : 'Mark as read'}
                       </button>
                     )}
                   </div>
-
                 </div>
               </div>
             </div>
@@ -112,7 +119,6 @@ const NotificationDropdown = ({
           DecisionHub Activity
         </span>
       </div>
-
     </div>
   );
 };

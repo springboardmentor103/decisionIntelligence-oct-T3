@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { registerUser } from '../services/api';
 import ThemeToggle from '../components/ThemeToggle';
+import { FieldError, FormAlert } from '../components/FormFeedback';
+import { hasErrors, validateRegistration } from '../utils/validation';
+import { getApiErrorMessage } from '../utils/errors';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -15,26 +18,33 @@ const Register = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+    const { name, value } = e.target;
+    setFormData((current) => ({
+      ...current,
+      [name]: value,
+    }));
+    setFieldErrors((current) => ({ ...current, [name]: '' }));
     setError('');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isLoading) return;
 
-    if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match.');
+    const nextErrors = validateRegistration(formData);
+    if (hasErrors(nextErrors)) {
+      setFieldErrors(nextErrors);
+      setError('Please fix the highlighted fields and try again.');
       return;
     }
 
     setIsLoading(true);
     setError('');
+    setFieldErrors({});
 
     try {
       await registerUser({
@@ -44,11 +54,7 @@ const Register = () => {
       });
       navigate('/login');
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          'Registration failed. Please try again.'
-      );
+      setError(getApiErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -109,80 +115,105 @@ const Register = () => {
             Join communities and start voting on decisions.
           </p>
 
-          {error && (
-            <div className="mb-5 p-3 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-xs">
-              {error}
-            </div>
-          )}
+          <FormAlert type="error" message={error} onDismiss={() => setError('')} />
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label htmlFor="register-name" className="block text-xs font-medium text-gray-300 mb-1.5">
                 Full Name
               </label>
               <input
+                id="register-name"
                 type="text"
                 name="name"
                 required
+                autoComplete="name"
                 value={formData.name}
                 onChange={handleChange}
+                aria-invalid={Boolean(fieldErrors.name)}
+                aria-describedby={fieldErrors.name ? 'register-name-error' : undefined}
                 placeholder="Arshiya"
-                className="w-full bg-[#090c13] border border-gray-800 rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition"
+                className={`w-full bg-[#090c13] border rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition ${
+                  fieldErrors.name ? 'border-red-700/70' : 'border-gray-800'
+                }`}
               />
+              <FieldError id="register-name-error" message={fieldErrors.name} />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label htmlFor="register-email" className="block text-xs font-medium text-gray-300 mb-1.5">
                 Email address
               </label>
               <input
+                id="register-email"
                 type="email"
                 name="email"
                 required
+                autoComplete="email"
                 value={formData.email}
                 onChange={handleChange}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'register-email-error' : undefined}
                 placeholder="arshiya2668@gmail.com"
-                className="w-full bg-[#090c13] border border-gray-800 rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition"
+                className={`w-full bg-[#090c13] border rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition ${
+                  fieldErrors.email ? 'border-red-700/70' : 'border-gray-800'
+                }`}
               />
+              <FieldError id="register-email-error" message={fieldErrors.email} />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label htmlFor="register-password" className="block text-xs font-medium text-gray-300 mb-1.5">
                 Password
               </label>
               <div className="relative">
                 <input
+                  id="register-password"
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   required
+                  autoComplete="new-password"
                   value={formData.password}
                   onChange={handleChange}
-                  placeholder="••••••••••••"
-                  className="w-full bg-[#090c13] border border-gray-800 rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'register-password-error' : undefined}
+                  placeholder="At least 8 characters"
+                  className={`w-full bg-[#090c13] border rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition ${
+                    fieldErrors.password ? 'border-red-700/70' : 'border-gray-800'
+                  }`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-200 text-xs"
                 >
                   {showPassword ? '🙈' : '👁'}
                 </button>
               </div>
+              <FieldError id="register-password-error" message={fieldErrors.password} />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1.5">
+              <label htmlFor="register-confirm-password" className="block text-xs font-medium text-gray-300 mb-1.5">
                 Confirm Password
               </label>
               <input
+                id="register-confirm-password"
                 type="password"
                 name="confirmPassword"
                 required
+                autoComplete="new-password"
                 value={formData.confirmPassword}
                 onChange={handleChange}
-                placeholder="••••••••••••"
-                className="w-full bg-[#090c13] border border-gray-800 rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition"
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                aria-describedby={fieldErrors.confirmPassword ? 'register-confirm-password-error' : undefined}
+                placeholder="Re-enter your password"
+                className={`w-full bg-[#090c13] border rounded-lg px-4 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/60 transition ${
+                  fieldErrors.confirmPassword ? 'border-red-700/70' : 'border-gray-800'
+                }`}
               />
+              <FieldError id="register-confirm-password-error" message={fieldErrors.confirmPassword} />
             </div>
 
             <button

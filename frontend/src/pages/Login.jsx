@@ -3,6 +3,10 @@ import { useNavigate, Link } from 'react-router-dom';
 import { loginUser } from '../services/api';
 import useTheme from '../context/useTheme';
 import ThemeToggle from '../components/ThemeToggle';
+import { FieldError, FormAlert } from '../components/FormFeedback';
+import { hasErrors, validateLogin } from '../utils/validation';
+import { getApiErrorMessage } from '../utils/errors';
+import { clearAuthStorage, safeSetItem } from '../utils/storage';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -16,41 +20,53 @@ const Login = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+    const { name, value } = e.target;
+    setFormData((current) => ({
+      ...current,
+      [name]: value,
+    }));
+    setFieldErrors((current) => ({ ...current, [name]: '' }));
     setError('');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isLoading) return;
+
+    const nextErrors = validateLogin(formData);
+    if (hasErrors(nextErrors)) {
+      setFieldErrors(nextErrors);
+      setError('Please fix the highlighted fields and try again.');
+      return;
+    }
+
     setIsLoading(true);
     setError('');
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    setFieldErrors({});
+    clearAuthStorage();
 
     try {
       const { data } = await loginUser({
-        email: formData.email,
+        email: formData.email.trim(),
         password: formData.password,
       });
-      if (!data.token || !data.user?.name || !data.user?.email) {
+      if (!data?.token || !data?.user?.name || !data?.user?.email) {
         throw new Error('The server returned an incomplete login response.');
       }
-      localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
+      safeSetItem('token', data.token);
+      safeSetItem('user', JSON.stringify(data.user));
       navigate('/dashboard');
     } catch (err) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      clearAuthStorage();
       setError(
-        err.response?.data?.message ||
-          err.message ||
+        getApiErrorMessage(
+          err,
           'Unable to sign in. Check your credentials and try again.'
+        )
       );
     } finally {
       setIsLoading(false);
@@ -114,54 +130,65 @@ const Login = () => {
             Access decisions, polls, and community insights.
           </p>
 
-          {error && (
-            <div className="mb-4 p-2.5 rounded-lg bg-red-950/40 border border-red-800/50 text-red-400 text-[11px]">
-              {error}
-            </div>
-          )}
+          <FormAlert type="error" message={error} onDismiss={() => setError('')} />
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
-              <label className="block text-[11px] font-semibold text-gray-300 mb-1.5">
+              <label htmlFor="login-email" className="block text-[11px] font-semibold text-gray-300 mb-1.5">
                 Email address
               </label>
               <input
+                id="login-email"
                 type="email"
                 name="email"
                 required
+                autoComplete="email"
                 value={formData.email}
                 onChange={handleChange}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
                 placeholder="you@example.com"
                 className={`w-full rounded-lg px-4 py-2.5 text-sm border transition focus:outline-none focus:ring-2 focus:ring-amber-500/50 ${
+                  fieldErrors.email ? 'border-red-700/70' : ''
+                } ${
                   isDarkMode
                     ? 'bg-[#080b11] border-gray-800 text-white placeholder-gray-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
                 }`}
               />
+              <FieldError id="login-email-error" message={fieldErrors.email} />
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-gray-300 mb-1.5">
+              <label htmlFor="login-password" className="block text-[11px] font-semibold text-gray-300 mb-1.5">
                 Password
               </label>
               <div className="relative">
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   required
+                  autoComplete="current-password"
                   value={formData.password}
                   onChange={handleChange}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                   placeholder="••••••••••••"
-                  className="w-full bg-[#090c13] border border-gray-800 rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/70 focus:ring-1 focus:ring-amber-500/40 transition"
+                  className={`w-full bg-[#090c13] border rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-500/70 focus:ring-1 focus:ring-amber-500/40 transition ${
+                    fieldErrors.password ? 'border-red-700/70' : 'border-gray-800'
+                  }`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-200 text-xs"
                 >
                   {showPassword ? '🙈' : '👁'}
                 </button>
               </div>
+              <FieldError id="login-password-error" message={fieldErrors.password} />
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-gray-400 pt-0.5">
@@ -173,9 +200,12 @@ const Login = () => {
                 />
                 Remember me
               </label>
-              <Link to="/forgot-password" size="sm" className="hover:text-amber-300 transition">
+              <span
+                title="Password recovery is not available yet."
+                className="cursor-not-allowed opacity-70"
+              >
                 Forgot password?
-              </Link>
+              </span>
             </div>
 
             <button

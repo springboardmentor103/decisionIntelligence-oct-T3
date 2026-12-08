@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Navbar from '../components/Navbar';
 import CommunityCard from '../components/CommunityCard';
 import DecisionCard from '../components/DecisionCard';
@@ -9,6 +9,7 @@ import {
   fetchPublicDecisions,
   castVote,
 } from '../services/api';
+import { getApiErrorMessage, isUnauthorizedError, toSafeArray } from '../utils/errors';
 
 const DEFAULT_CATEGORIES = [
   'All',
@@ -20,6 +21,22 @@ const DEFAULT_CATEGORIES = [
   'Lifestyle',
 ];
 
+const normalizeCategories = (value) => {
+  const seen = new Set(['all']);
+  const categories = ['All'];
+
+  toSafeArray(value).forEach((item) => {
+    const label = typeof item === 'string' ? item.trim() : '';
+    if (!label) return;
+    const key = label.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    categories.push(label);
+  });
+
+  return categories.length > 1 ? categories : DEFAULT_CATEGORIES;
+};
+
 const Communities = () => {
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -30,145 +47,80 @@ const Communities = () => {
   const [decisions, setDecisions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [votingDecisionIds, setVotingDecisionIds] = useState({});
 
   // Result modal state
   const [selectedDecisionId, setSelectedDecisionId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Load categories
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
   useEffect(() => {
-    let isMounted = true;
-    (async () => {
-      try {
-        const res = await fetchCategories();
-        if (isMounted && Array.isArray(res.data) && res.data.length > 0) {
-          setCategories(['All', ...res.data]);
-        }
-      } catch (err) {
-        console.warn('Using default standard categories fallback:', err.message);
-      }
-    })();
+    mountedRef.current = true;
     return () => {
-      isMounted = false;
+      mountedRef.current = false;
+      requestIdRef.current += 1;
     };
   }, []);
 
-  // Load communities and decisions
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [commRes, decRes] = await Promise.all([
-        fetchCommunities(selectedCategory, searchQuery),
-        fetchPublicDecisions(selectedCategory, searchQuery),
-      ]);
-      setCommunities(commRes.data || []);
-      setDecisions(decRes.data || []);
-    } catch (err) {
-      console.error('Error fetching community data:', err);
-      setError('Unable to reach backend API. Showing offline preview.');
-      // Offline fallback sample data matching test cases if backend is unreachable
-      setCommunities([
-        {
-          id: 1,
-          name: 'Fullstack Engineers Hub',
-          description: 'A collaborative community for software engineers comparing frameworks, architectures, and tech stacks.',
-          category: 'Technology',
-          memberCount: 1420,
-          isPublic: true,
-          tags: ['React', 'Spring Boot', 'Java'],
-          decisionCount: 3,
-        },
-        {
-          id: 2,
-          name: 'Career Growth & Mentorship',
-          description: 'Discussions on career progression, tech transitions, interview prep, and salary negotiations.',
-          category: 'Career',
-          memberCount: 980,
-          isPublic: true,
-          tags: ['Promotion', 'Hiring', 'Mentorship'],
-          decisionCount: 2,
-        },
-        {
-          id: 3,
-          name: 'Higher Studies & Certifications',
-          description: 'A hub for exploring MS vs MTech, AWS/GCP certifications, and online degrees.',
-          category: 'Education',
-          memberCount: 750,
-          isPublic: true,
-          tags: ['Certifications', 'Masters'],
-          decisionCount: 1,
-        },
-      ]);
-      setDecisions([
-        {
-          id: 1,
-          title: 'Select Core Backend Technology Stack',
-          description: 'Evaluating the primary backend framework for high-throughput microservices.',
-          communityName: 'Fullstack Engineers Hub',
-          category: 'Technology',
-          status: 'ACTIVE',
-          totalVotes: 100,
-          options: [
-            { id: 101, optionText: 'Java', voteCount: 50 },
-            { id: 102, optionText: 'Python', voteCount: 30 },
-            { id: 103, optionText: 'JavaScript', voteCount: 20 },
-          ],
-        },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCategory, searchQuery]);
-
+  // Load categories once. A failure simply keeps the standard category list.
   useEffect(() => {
     let active = true;
+
     (async () => {
       try {
-        const [commRes, decRes] = await Promise.all([
-          fetchCommunities(selectedCategory, searchQuery),
-          fetchPublicDecisions(selectedCategory, searchQuery),
-        ]);
-        if (active) {
-          setCommunities(commRes.data || []);
-          setDecisions(decRes.data || []);
-          setLoading(false);
-          setError(null);
-        }
-      } catch (err) {
-        if (active) {
-          console.error('Error fetching community data:', err);
-          setError('Unable to reach backend API. Showing offline preview.');
-          setCommunities([
-            {
-              id: 1,
-              name: 'Fullstack Engineers Hub',
-              description: 'A collaborative community for software engineers comparing frameworks, architectures, and tech stacks.',
-              category: 'Technology',
-              memberCount: 1420,
-              isPublic: true,
-              tags: ['React', 'Spring Boot', 'Java'],
-              decisionCount: 3,
-            },
-            {
-              id: 2,
-              name: 'Career Growth & Mentorship',
-              description: 'Discussions on career progression, tech transitions, interview prep, and salary negotiations.',
-              category: 'Career',
-              memberCount: 980,
-              isPublic: true,
-              tags: ['Promotion', 'Hiring', 'Mentorship'],
-              decisionCount: 2,
-            },
-          ]);
-          setLoading(false);
-        }
+        const response = await fetchCategories();
+        if (active) setCategories(normalizeCategories(response?.data));
+      } catch {
+        if (active) setCategories(DEFAULT_CATEGORIES);
       }
     })();
+
     return () => {
       active = false;
     };
+  }, []);
+
+  const loadData = useCallback(async () => {
+    const requestId = requestIdRef.current + 1;
+    requestIdRef.current = requestId;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const [commRes, decRes] = await Promise.all([
+        fetchCommunities(selectedCategory, searchQuery.trim()),
+        fetchPublicDecisions(selectedCategory, searchQuery.trim()),
+      ]);
+
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+
+      setCommunities(toSafeArray(commRes?.data));
+      setDecisions(toSafeArray(decRes?.data));
+    } catch (err) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      if (isUnauthorizedError(err)) return;
+
+      setError(
+        getApiErrorMessage(
+          err,
+          'Unable to load community content. Please try again.'
+        )
+      );
+    } finally {
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setLoading(false);
+      }
+    }
   }, [selectedCategory, searchQuery]);
+
+  // Debounce so typing in the search box does not fire a request per keystroke.
+  useEffect(() => {
+    const timer = window.setTimeout(loadData, 200);
+    return () => window.clearTimeout(timer);
+  }, [loadData]);
 
   const handleClearSearch = () => {
     setSearchQuery('');
@@ -186,16 +138,32 @@ const Communities = () => {
   };
 
   const handleQuickVote = async (decisionId, optionId) => {
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    if (votingDecisionIds[decisionId]) return;
+
+    setVotingDecisionIds((current) => ({ ...current, [decisionId]: true }));
+    setError(null);
+
     try {
-      await castVote(decisionId, optionId, user.email);
-      loadData();
+      await castVote(decisionId, [optionId]);
+      await loadData();
       handleOpenResults(decisionId);
     } catch (err) {
-      console.warn('Quick vote warning:', err);
+      if (!isUnauthorizedError(err)) {
+        setError(getApiErrorMessage(err, 'Unable to record your vote.'));
+      }
+      // Still open the results modal so the user can see the current tally.
       handleOpenResults(decisionId);
+    } finally {
+      if (mountedRef.current) {
+        setVotingDecisionIds((current) => ({
+          ...current,
+          [decisionId]: false,
+        }));
+      }
     }
   };
+
+  const hasLoadedContent = communities.length > 0 || decisions.length > 0;
 
   return (
     <div className="app-page min-h-screen bg-[#0d0f12] text-gray-200 font-sans selection:bg-amber-400 selection:text-black">
@@ -231,10 +199,12 @@ const Communities = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search communities, topics, tags, or decisions..."
+                aria-label="Search communities and decisions"
                 className="w-full bg-[#0d0f12]/90 border border-gray-700/80 rounded-xl pl-11 pr-24 py-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
                   className="absolute right-3 px-2.5 py-1 text-xs text-gray-400 hover:text-white bg-gray-800 rounded-md transition"
                 >
@@ -245,6 +215,23 @@ const Communities = () => {
           </div>
         </div>
 
+        {/* Non-blocking error banner when previously loaded content is visible. */}
+        {error && hasLoadedContent && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-800/50 bg-red-950/30 px-4 py-3 text-sm text-red-300"
+          >
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={loadData}
+              className="rounded-lg bg-red-900/60 px-3 py-1.5 text-xs font-bold text-red-100 transition hover:bg-red-800"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Category Navigation Bar (Mohan Integration Point) */}
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs text-gray-400">
@@ -253,6 +240,7 @@ const Communities = () => {
             </span>
             {(selectedCategory !== 'All' || searchQuery) && (
               <button
+                type="button"
                 onClick={handleClearSearch}
                 className="text-amber-400 hover:text-amber-300 font-medium transition flex items-center space-x-1"
               >
@@ -268,6 +256,7 @@ const Communities = () => {
               return (
                 <button
                   key={cat}
+                  type="button"
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-150 ${
                     isSelected
@@ -285,6 +274,7 @@ const Communities = () => {
         {/* Tab Selector: Communities vs Public Decisions */}
         <div className="flex flex-wrap items-center gap-2 border-b border-gray-800/80 pb-3">
           <button
+            type="button"
             onClick={() => setActiveTab('communities')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center space-x-2 ${
               activeTab === 'communities'
@@ -300,6 +290,7 @@ const Communities = () => {
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('decisions')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center space-x-2 ${
               activeTab === 'decisions'
@@ -316,7 +307,7 @@ const Communities = () => {
         </div>
 
         {/* Content Section */}
-        {loading ? (
+        {loading && !hasLoadedContent ? (
           /* Loading Skeletons */
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
@@ -337,13 +328,17 @@ const Communities = () => {
               </div>
             ))}
           </div>
-        ) : error && communities.length === 0 ? (
+        ) : error && !hasLoadedContent ? (
           /* Error State */
-          <div className="bg-[#13171e] border border-red-900/50 rounded-2xl p-12 text-center space-y-4 max-w-lg mx-auto">
+          <div
+            role="alert"
+            className="bg-[#13171e] border border-red-900/50 rounded-2xl p-12 text-center space-y-4 max-w-lg mx-auto"
+          >
             <div className="text-4xl">⚠️</div>
             <h3 className="text-base font-bold text-white">Failed to load content</h3>
             <p className="text-xs text-gray-400">{error}</p>
             <button
+              type="button"
               onClick={loadData}
               className="px-4 py-2 bg-amber-400 text-black font-bold text-xs rounded-lg hover:bg-amber-300 transition"
             >
@@ -361,6 +356,7 @@ const Communities = () => {
                 No communities match "{searchQuery}" in category "{selectedCategory}".
               </p>
               <button
+                type="button"
                 onClick={handleClearSearch}
                 className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-amber-400 font-bold text-xs rounded-lg transition"
               >
@@ -374,7 +370,7 @@ const Communities = () => {
                   key={community.id}
                   community={community}
                   onSelectCommunity={() => {
-                    setSelectedCategory(community.category);
+                    setSelectedCategory(community.category || 'All');
                     setActiveTab('decisions');
                   }}
                 />
@@ -392,6 +388,7 @@ const Communities = () => {
                 No active decisions match your search criteria.
               </p>
               <button
+                type="button"
                 onClick={handleClearSearch}
                 className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-amber-400 font-bold text-xs rounded-lg transition"
               >
@@ -406,6 +403,7 @@ const Communities = () => {
                   decision={decision}
                   onViewResults={handleOpenResults}
                   onVoteOption={handleQuickVote}
+                  voting={Boolean(votingDecisionIds[decision.id])}
                 />
               ))}
             </div>

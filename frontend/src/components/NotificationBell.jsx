@@ -1,35 +1,48 @@
-
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchNotifications,
   markNotificationAsRead,
   markAllNotificationsAsRead,
 } from '../services/api';
 import NotificationDropdown from './NotificationDropdown';
+import { getApiErrorMessage, toSafeArray } from '../utils/errors';
+
+const formatNotificationTime = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
+};
+
+const toNotificationIcon = (type) => {
+  switch (type) {
+    case 'COMMENT':
+      return '💬';
+    case 'REPLY':
+      return '↩️';
+    case 'DEADLINE':
+      return '⏰';
+    case 'VOTE_MILESTONE':
+      return '📊';
+    default:
+      return '🔔';
+  }
+};
 
 const fetchFormattedNotifications = async () => {
   const response = await fetchNotifications();
 
-  return (response.data || []).map((item) => ({
-    id: item.id,
-    type: item.type || 'ACTIVITY',
-    title: item.title || 'New activity',
-    desc: item.message || '',
-    time: item.createdAt
-      ? new Date(item.createdAt).toLocaleString()
-      : '',
-    icon:
-      item.type === 'COMMENT' ? '💬'
-        : item.type === 'REPLY' ? '↩️'
-          : item.type === 'DEADLINE' ? '⏰'
-            : item.type === 'VOTE_MILESTONE' ? '📊'
-              : '🔔',
-    read: item.read,
-  }));
+  return toSafeArray(response?.data)
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      id: item.id,
+      type: item.type || 'ACTIVITY',
+      title: item.title || 'New activity',
+      desc: item.message || '',
+      time: formatNotificationTime(item.createdAt),
+      icon: toNotificationIcon(item.type),
+      read: Boolean(item.read),
+    }));
 };
-
-const notificationErrorMessage = (err) =>
-  err.response?.data?.message || 'Unable to load notifications.';
 
 const NotificationBell = () => {
   const [notifications, setNotifications] = useState([]);
@@ -38,43 +51,51 @@ const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [markingNotification, setMarkingNotification] = useState({});
 
+  const mountedRef = useRef(true);
+  const refreshInFlightRef = useRef(false);
+  const markAllInFlightRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const refreshNotifications = useCallback(async () => {
+    if (refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
+
     setLoading(true);
     setError('');
 
     try {
-      setNotifications(await fetchFormattedNotifications());
+      const items = await fetchFormattedNotifications();
+      if (mountedRef.current) setNotifications(items);
     } catch (err) {
-      setError(notificationErrorMessage(err));
+      if (mountedRef.current) {
+        setError(getApiErrorMessage(err, 'Unable to load notifications.'));
+      }
     } finally {
-      setLoading(false);
+      refreshInFlightRef.current = false;
+      if (mountedRef.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchFormattedNotifications()
-      .then((items) => {
-        setNotifications(items);
-        setError('');
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(notificationErrorMessage(err));
-        setLoading(false);
-      });
-  }, []);
+    const run = async () => {
+      await refreshNotifications();
+    };
+    run();
+  }, [refreshNotifications]);
 
-  const unreadCount = notifications.filter(
-    (item) => !item.read
-  ).length;
+  const unreadCount = notifications.filter((item) => !item.read).length;
 
   const handleToggle = () => {
     const nextOpen = !isOpen;
     setIsOpen(nextOpen);
 
-    if (nextOpen) {
-      refreshNotifications();
-    }
+    if (nextOpen) refreshNotifications();
   };
 
   const handleMarkAsRead = async (notificationId) => {
@@ -88,45 +109,52 @@ const NotificationBell = () => {
     try {
       await markNotificationAsRead(notificationId);
 
-      setNotifications((current) =>
-        current.map((item) =>
-          item.id === notificationId
-            ? { ...item, read: true }
-            : item
-        )
-      );
+      if (mountedRef.current) {
+        setNotifications((current) =>
+          current.map((item) =>
+            item.id === notificationId ? { ...item, read: true } : item
+          )
+        );
+        setError('');
+      }
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        'Unable to mark notification as read.'
-      );
+      if (mountedRef.current) {
+        setError(
+          getApiErrorMessage(err, 'Unable to mark notification as read.')
+        );
+      }
     } finally {
-      setMarkingNotification((current) => ({
-        ...current,
-        [notificationId]: false,
-      }));
+      if (mountedRef.current) {
+        setMarkingNotification((current) => ({
+          ...current,
+          [notificationId]: false,
+        }));
+      }
     }
   };
 
   const handleMarkAllAsRead = async () => {
-    if (unreadCount === 0) return;
+    if (unreadCount === 0 || markAllInFlightRef.current) return;
+
+    markAllInFlightRef.current = true;
 
     try {
       await markAllNotificationsAsRead();
 
-      setNotifications((current) =>
-        current.map((item) => ({
-          ...item,
-          read: true,
-        }))
-      );
-
-      setError('');
+      if (mountedRef.current) {
+        setNotifications((current) =>
+          current.map((item) => ({ ...item, read: true }))
+        );
+        setError('');
+      }
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-        'Unable to mark notifications as read.'
-      );
+      if (mountedRef.current) {
+        setError(
+          getApiErrorMessage(err, 'Unable to mark notifications as read.')
+        );
+      }
+    } finally {
+      markAllInFlightRef.current = false;
     }
   };
 
@@ -174,6 +202,7 @@ const NotificationBell = () => {
           onMarkAsRead={handleMarkAsRead}
           onMarkAllAsRead={handleMarkAllAsRead}
           markingNotification={markingNotification}
+          onRetry={refreshNotifications}
         />
       )}
     </div>

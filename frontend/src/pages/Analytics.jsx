@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { fetchAnalyticsOverview, fetchDecisionAnalytics } from '../services/api';
+import { getApiErrorMessage, isUnauthorizedError, toSafeArray } from '../utils/errors';
 import {
   downloadOverviewCsv,
   downloadOverviewPdf,
@@ -9,82 +10,16 @@ import {
   downloadDecisionPdf,
 } from '../utils/analyticsExport';
 
-const DEFAULT_OVERVIEW = {
-  totalDecisions: 12,
-  totalVotes: 348,
-  totalUsers: 142,
-  participationRate: 64.79,
-  averageConsensusScore: 68.45,
-  voteVelocity: [
-    { date: '2026-11-27', voteCount: 24 },
-    { date: '2026-11-28', voteCount: 41 },
-    { date: '2026-11-29', voteCount: 38 },
-    { date: '2026-11-30', voteCount: 56 },
-    { date: '2026-12-01', voteCount: 62 },
-    { date: '2026-12-02', voteCount: 49 },
-    { date: '2026-12-03', voteCount: 78 },
-  ],
-  categoryBreakdown: [
-    { category: 'Technology', decisionCount: 4, voteCount: 132, percentage: 37.93 },
-    { category: 'Career', decisionCount: 3, voteCount: 88, percentage: 25.29 },
-    { category: 'Finance', decisionCount: 2, voteCount: 54, percentage: 15.52 },
-    { category: 'Education', decisionCount: 1, voteCount: 36, percentage: 10.34 },
-    { category: 'Lifestyle', decisionCount: 1, voteCount: 22, percentage: 6.32 },
-    { category: 'Travel', decisionCount: 1, voteCount: 16, percentage: 4.60 },
-  ],
-  consensusDistribution: [
-    { rating: 'High Consensus', count: 4, percentage: 33.33 },
-    { rating: 'Moderate Consensus', count: 5, percentage: 41.67 },
-    { rating: 'Leaning Consensus', count: 2, percentage: 16.67 },
-    { rating: 'Divided / Split', count: 1, percentage: 8.33 },
-    { rating: 'No Votes Yet', count: 0, percentage: 0.0 },
-  ],
-  topDecisions: [
-    {
-      id: 1,
-      title: 'Fullstack Stack Choice: React + Spring Boot vs Next.js + NestJS',
-      category: 'Technology',
-      status: 'ACTIVE',
-      choiceType: 'SINGLE',
-      totalVotes: 86,
-      consensusScore: 78.4,
-      consensusRating: 'High Consensus',
-      createdAt: '2026-11-28T10:00:00',
-    },
-    {
-      id: 2,
-      title: 'Tech Transition Strategy: Self-taught portfolio vs Master’s Degree',
-      category: 'Career',
-      status: 'ACTIVE',
-      choiceType: 'SINGLE',
-      totalVotes: 64,
-      consensusScore: 54.2,
-      consensusRating: 'Moderate Consensus',
-      createdAt: '2026-11-29T14:30:00',
-    },
-    {
-      id: 3,
-      title: 'Investment Allocation for Software Engineers (Index vs Real Estate)',
-      category: 'Finance',
-      status: 'CLOSED',
-      choiceType: 'SINGLE',
-      totalVotes: 49,
-      consensusScore: 61.8,
-      consensusRating: 'Moderate Consensus',
-      createdAt: '2026-11-30T09:15:00',
-    },
-    {
-      id: 4,
-      title: 'Best Global Hub for Remote Developers in 2026',
-      category: 'Travel',
-      status: 'ACTIVE',
-      choiceType: 'MULTIPLE',
-      totalVotes: 32,
-      consensusScore: 22.5,
-      consensusRating: 'Divided / Split',
-      createdAt: '2026-12-01T11:00:00',
-    },
-  ],
+const EMPTY_OVERVIEW = {
+  totalDecisions: 0,
+  totalVotes: 0,
+  totalUsers: 0,
+  participationRate: 0,
+  averageConsensusScore: 0,
+  voteVelocity: [],
+  categoryBreakdown: [],
+  consensusDistribution: [],
+  topDecisions: [],
 };
 
 const CATEGORY_COLORS = {
@@ -170,14 +105,23 @@ const RANGE_OPTIONS = [
   { value: 'all', label: 'All Time' },
 ];
 
+const toSafeNumber = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
 const Analytics = () => {
   const navigate = useNavigate();
-  const [overview, setOverview] = useState(DEFAULT_OVERVIEW);
+  const [overview, setOverview] = useState(EMPTY_OVERVIEW);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorNotice, setErrorNotice] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
   const [exportingType, setExportingType] = useState(null);
+
+  const mountedRef = useRef(true);
+  const overviewRequestRef = useRef(0);
+  const detailRequestRef = useRef(0);
 
   // Filters synced with backend analytics endpoints
   const [timeRange, setTimeRange] = useState('7d');
@@ -192,7 +136,9 @@ const Analytics = () => {
 
   // Drill-down Modal State
   const [selectedDecisionDetail, setSelectedDecisionDetail] = useState(null);
+  const [detailDecisionId, setDetailDecisionId] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
   const activeFilters = useMemo(
     () => ({
@@ -217,47 +163,75 @@ const Analytics = () => {
   };
 
   useEffect(() => {
-    let isMounted = true;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      overviewRequestRef.current += 1;
+      detailRequestRef.current += 1;
+    };
+  }, []);
+
+  const applyOverview = (data) => {
+    setOverview({
+      ...EMPTY_OVERVIEW,
+      ...(data && typeof data === 'object' ? data : {}),
+      voteVelocity: toSafeArray(data?.voteVelocity),
+      categoryBreakdown: toSafeArray(data?.categoryBreakdown),
+      consensusDistribution: toSafeArray(data?.consensusDistribution),
+      topDecisions: toSafeArray(data?.topDecisions),
+    });
+  };
+
+  useEffect(() => {
+    const requestId = overviewRequestRef.current + 1;
+    overviewRequestRef.current = requestId;
+
     const fetchFilteredAnalytics = async () => {
       setLoading(true);
       try {
         const res = await fetchAnalyticsOverview(activeFilters);
-        if (isMounted && res.data) {
-          setOverview(res.data);
-          setErrorNotice(null);
-        }
+        if (!mountedRef.current || requestId !== overviewRequestRef.current) return;
+        applyOverview(res?.data);
+        setErrorNotice(null);
       } catch (err) {
-        if (isMounted) {
-          console.warn('Backend analytics not reachable, displaying preview insights:', err.message);
-          setErrorNotice('Backend live sync offline. Displaying cached analytical insights.');
-        }
+        if (!mountedRef.current || requestId !== overviewRequestRef.current) return;
+        if (isUnauthorizedError(err)) return;
+        setErrorNotice(
+          getApiErrorMessage(
+            err,
+            'Unable to load live analytics. Please retry.'
+          )
+        );
       } finally {
-        if (isMounted) {
+        if (mountedRef.current && requestId === overviewRequestRef.current) {
           setLoading(false);
         }
       }
     };
 
     fetchFilteredAnalytics();
-    return () => {
-      isMounted = false;
-    };
   }, [activeFilters]);
 
   const handleRefresh = async () => {
+    const requestId = overviewRequestRef.current + 1;
+    overviewRequestRef.current = requestId;
     setRefreshing(true);
     setErrorNotice(null);
     try {
       const res = await fetchAnalyticsOverview(activeFilters);
-      if (res.data) {
-        setOverview(res.data);
-        showToast('Analytics metrics synced with live data.');
-      }
+      if (!mountedRef.current || requestId !== overviewRequestRef.current) return;
+      applyOverview(res?.data);
+      showToast('Analytics metrics synced with live data.');
     } catch (err) {
-      console.warn('Backend analytics not reachable:', err.message);
-      setErrorNotice('Backend live sync offline. Displaying cached analytical insights.');
+      if (!mountedRef.current || requestId !== overviewRequestRef.current) return;
+      if (isUnauthorizedError(err)) return;
+      setErrorNotice(
+        getApiErrorMessage(err, 'Unable to refresh analytics. Please retry.')
+      );
     } finally {
-      setRefreshing(false);
+      if (mountedRef.current && requestId === overviewRequestRef.current) {
+        setRefreshing(false);
+      }
     }
   };
 
@@ -270,51 +244,38 @@ const Analytics = () => {
   };
 
   const handleOpenDetail = async (decisionId) => {
-    setDetailLoading(true);
+    const requestId = detailRequestRef.current + 1;
+    detailRequestRef.current = requestId;
+    setDetailDecisionId(decisionId);
     setSelectedDecisionDetail(null);
+    setDetailError('');
+    setDetailLoading(true);
     try {
       const res = await fetchDecisionAnalytics(decisionId);
-      setSelectedDecisionDetail(res.data);
+      if (!mountedRef.current || requestId !== detailRequestRef.current) return;
+      setSelectedDecisionDetail(res?.data ?? null);
     } catch (err) {
-      console.warn('Could not fetch decision analytics, generating preview:', err.message);
-      const fallback = overview.topDecisions?.find((d) => d.id === decisionId) || {
-        id: decisionId,
-        title: 'Decision Analytics Drill-down',
-        category: 'Technology',
-        status: 'ACTIVE',
-        choiceType: 'SINGLE',
-        totalVotes: 42,
-        consensusScore: 65.0,
-        consensusRating: 'Moderate Consensus',
-      };
-      setSelectedDecisionDetail({
-        decisionId: fallback.id,
-        title: fallback.title,
-        description: 'Detailed voting breakdown and consensus distribution for this decision topic.',
-        category: fallback.category,
-        communityName: 'Fullstack Engineers Hub',
-        status: fallback.status,
-        choiceType: fallback.choiceType || 'SINGLE',
-        createdAt: fallback.createdAt || '2026-12-01T12:00:00',
-        deadline: '2026-12-15T23:59:59',
-        totalVotes: fallback.totalVotes,
-        uniqueVoters: Math.max(1, Math.round(fallback.totalVotes * 0.85)),
-        consensusScore: fallback.consensusScore,
-        consensusRating: fallback.consensusRating,
-        optionsBreakdown: [
-          { optionId: 101, optionText: 'Option Alpha (Preferred)', voteCount: Math.round(fallback.totalVotes * 0.65), percentage: 65.0 },
-          { optionId: 102, optionText: 'Option Beta (Alternative)', voteCount: Math.round(fallback.totalVotes * 0.25), percentage: 25.0 },
-          { optionId: 103, optionText: 'Option Gamma (Undecided)', voteCount: Math.round(fallback.totalVotes * 0.10), percentage: 10.0 },
-        ],
-        dailyTrends: [
-          { date: '2026-12-01', voteCount: 6 },
-          { date: '2026-12-02', voteCount: 14 },
-          { date: '2026-12-03', voteCount: 22 },
-        ],
-      });
+      if (!mountedRef.current || requestId !== detailRequestRef.current) return;
+      if (isUnauthorizedError(err)) return;
+      setDetailError(
+        getApiErrorMessage(
+          err,
+          'Unable to load analytics for this decision. Please retry.'
+        )
+      );
     } finally {
-      setDetailLoading(false);
+      if (mountedRef.current && requestId === detailRequestRef.current) {
+        setDetailLoading(false);
+      }
     }
+  };
+
+  const handleCloseDetail = () => {
+    detailRequestRef.current += 1;
+    setSelectedDecisionDetail(null);
+    setDetailError('');
+    setDetailLoading(false);
+    setDetailDecisionId(null);
   };
 
   const handleExportOverviewCsv = async () => {
@@ -359,7 +320,7 @@ const Analytics = () => {
 
   // Filtered decisions list (client-side text search + fallback filter alignment)
   const filteredDecisions = useMemo(() => {
-    let list = overview.topDecisions || [];
+    let list = toSafeArray(overview.topDecisions);
     if (selectedCatFilter !== 'All') {
       list = list.filter((d) => d.category?.toLowerCase() === selectedCatFilter.toLowerCase());
     }
@@ -374,9 +335,9 @@ const Analytics = () => {
   }, [overview.topDecisions, selectedCatFilter, statusFilter, searchQuery]);
 
   // Vote Velocity calculations for SVG Area/Line/Bar Chart
-  const velocityData = useMemo(() => overview.voteVelocity || [], [overview.voteVelocity]);
+  const velocityData = useMemo(() => toSafeArray(overview.voteVelocity), [overview.voteVelocity]);
   const maxVelocity = useMemo(
-    () => Math.max(...velocityData.map((v) => v.voteCount || 0), 5),
+    () => Math.max(...velocityData.map((v) => toSafeNumber(v.voteCount)), 5),
     [velocityData]
   );
 
@@ -406,7 +367,7 @@ const Analytics = () => {
 
   // Donut Chart Calculations for Categories
   const categoryDonut = useMemo(() => {
-    const items = overview.categoryBreakdown || [];
+    const items = toSafeArray(overview.categoryBreakdown);
     const totalCatVotes = items.reduce((sum, item) => sum + (item.voteCount || 0), 0);
     const radius = 56;
     const circumference = 2 * Math.PI * radius;
@@ -443,7 +404,7 @@ const Analytics = () => {
       'No Votes Yet',
     ];
     const counts = Object.fromEntries(buckets.map((b) => [b, 0]));
-    const list = overview.topDecisions || [];
+    const list = toSafeArray(overview.topDecisions);
     list.forEach((d) => {
       const r = d.consensusRating || 'No Votes Yet';
       if (counts[r] !== undefined) counts[r] += 1;
@@ -471,7 +432,7 @@ const Analytics = () => {
           role="status"
           className="fixed bottom-5 right-5 z-50 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-800 shadow-lg dark:border-emerald-500/40 dark:bg-[#13171e] dark:text-emerald-300"
         >
-          ✓ {toastMessage}
+          Γ£ô {toastMessage}
         </div>
       )}
 
@@ -480,7 +441,7 @@ const Analytics = () => {
         <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 dark:border-gray-800 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3 sm:items-center">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-xl font-extrabold text-black shadow-md shadow-amber-400/20">
-              📊
+              ≡ƒôè
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -507,7 +468,7 @@ const Analytics = () => {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 disabled:opacity-50 dark:border-gray-700 dark:bg-[#1a202c] dark:text-gray-200 dark:hover:bg-gray-800"
               title="Download CSV Summary Report"
             >
-              <span>⬇</span>
+              <span>Γ¼ç</span>
               <span>{exportingType === 'overview-csv' ? 'Exporting...' : 'Export CSV'}</span>
             </button>
 
@@ -518,7 +479,7 @@ const Analytics = () => {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-amber-900 shadow-sm transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
               title="Download PDF Executive Summary"
             >
-              <span>📄</span>
+              <span>≡ƒôä</span>
               <span>{exportingType === 'overview-pdf' ? 'Generating...' : 'Export PDF'}</span>
             </button>
 
@@ -529,7 +490,7 @@ const Analytics = () => {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50 dark:border-gray-700 dark:bg-[#1a202c] dark:text-gray-200 dark:hover:bg-gray-800"
               title="Refresh live metrics"
             >
-              <span className={refreshing ? 'animate-spin' : ''}>↻</span>
+              <span className={refreshing ? 'animate-spin' : ''}>Γå╗</span>
               <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>
             </button>
 
@@ -632,22 +593,37 @@ const Analytics = () => {
           </div>
         </section>
 
-        {errorNotice && (
-          <div className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                {errorNotice && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+          >
             <div className="flex items-center gap-2">
               <span>⚠️</span>
               <span>{errorNotice}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setErrorNotice(null)}
-              aria-label="Dismiss notice"
-              className="min-h-[36px] min-w-[36px] font-bold hover:opacity-75"
-            >
-              ✕
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                className="rounded-md border border-amber-400/60 px-2.5 py-1 text-[11px] font-bold transition hover:bg-amber-100 disabled:opacity-50 dark:border-amber-500/40 dark:hover:bg-amber-500/20"
+              >
+                {refreshing ? 'Retrying…' : 'Retry'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setErrorNotice(null)}
+                aria-label="Dismiss notice"
+                className="min-h-[36px] min-w-[36px] font-bold hover:opacity-75"
+              >
+                ✕
+              </button>
+            </div>
           </div>
         )}
+
+
 
         {/* Metric Summary Cards */}
         <section aria-label="Key Platform Metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-6">
@@ -657,19 +633,19 @@ const Analytics = () => {
                 Total Decisions
               </span>
               <span className="rounded-lg bg-amber-100 p-2 text-sm text-amber-700 dark:bg-amber-400/10 dark:text-amber-400">
-                🗳️
+                ≡ƒù│∩╕Å
               </span>
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
-                {overview.totalDecisions?.toLocaleString() ?? 0}
+                {toSafeNumber(overview.totalDecisions).toLocaleString()}
               </span>
               <span className="text-xs text-slate-500 dark:text-gray-400">
                 {statusFilter === 'ALL' ? 'scoped polls' : statusFilter.toLowerCase()}
               </span>
             </div>
             <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              <span>↑ {selectedCatFilter === 'All' ? 'Platform-wide' : selectedCatFilter}</span>
+              <span>Γåæ {selectedCatFilter === 'All' ? 'Platform-wide' : selectedCatFilter}</span>
             </div>
           </div>
 
@@ -679,12 +655,12 @@ const Analytics = () => {
                 Total Votes Cast
               </span>
               <span className="rounded-lg bg-blue-100 p-2 text-sm text-blue-700 dark:bg-blue-400/10 dark:text-blue-400">
-                ⚡
+                ΓÜí
               </span>
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-slate-900 dark:text-white">
-                {overview.totalVotes?.toLocaleString() ?? 0}
+                {toSafeNumber(overview.totalVotes).toLocaleString()}
               </span>
               <span className="text-xs text-slate-500 dark:text-gray-400">submissions</span>
             </div>
@@ -699,12 +675,12 @@ const Analytics = () => {
                 Participation Rate
               </span>
               <span className="rounded-lg bg-emerald-100 p-2 text-sm text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-400">
-                👥
+                ≡ƒæÑ
               </span>
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-emerald-700 dark:text-emerald-400">
-                {overview.participationRate ?? 0}%
+                {toSafeNumber(overview.participationRate)}%
               </span>
               <span className="text-xs text-slate-500 dark:text-gray-400">
                 of {overview.totalUsers ?? 0} users
@@ -724,12 +700,12 @@ const Analytics = () => {
                 Avg. Consensus
               </span>
               <span className="rounded-lg bg-purple-100 p-2 text-sm text-purple-700 dark:bg-purple-400/10 dark:text-purple-400">
-                🎯
+                ≡ƒÄ»
               </span>
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-extrabold text-amber-700 dark:text-amber-400">
-                {overview.averageConsensusScore ?? 0}%
+                {toSafeNumber(overview.averageConsensusScore)}%
               </span>
               <span className="text-xs text-slate-500 dark:text-gray-400">agreement index</span>
             </div>
@@ -757,7 +733,7 @@ const Analytics = () => {
               <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-                    <span>📈</span> Vote Velocity ({timeRange === 'all' ? 'All-Time' : timeRange.toUpperCase()} Momentum)
+                    <span>≡ƒôê</span> Vote Velocity ({timeRange === 'all' ? 'All-Time' : timeRange.toUpperCase()} Momentum)
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-gray-400">
                     Daily voting volume ({velocityData.length} day points)
@@ -943,7 +919,7 @@ const Analytics = () => {
 
             <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-gray-800/80 dark:text-gray-400">
               <span>Velocity Formula: Sum of votes cast per 24 hours</span>
-              <span className="font-medium text-emerald-700 dark:text-emerald-400">● Active Tracking</span>
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">ΓùÅ Active Tracking</span>
             </div>
           </section>
 
@@ -953,7 +929,7 @@ const Analytics = () => {
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-                    <span>🏷️</span> Category Engagement Distribution
+                    <span>≡ƒÅ╖∩╕Å</span> Category Engagement Distribution
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-gray-400">
                     Click any category row to filter the analytics view
@@ -1052,7 +1028,7 @@ const Analytics = () => {
             </div>
 
             <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-gray-800/80 dark:text-gray-400">
-              <span>Category Share: (Category Votes / Total Votes) × 100</span>
+              <span>Category Share: (Category Votes / Total Votes) ├ù 100</span>
               <span className="font-medium text-blue-700 dark:text-blue-400">Standard 6 Categories</span>
             </div>
           </section>
@@ -1063,14 +1039,14 @@ const Analytics = () => {
           <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-                <span>🧭</span> Consensus Health Breakdown
+                <span>≡ƒº¡</span> Consensus Health Breakdown
               </h2>
               <p className="text-xs text-slate-500 dark:text-gray-400">
                 Proportion of decisions falling into each agreement tier
               </p>
             </div>
             <span className="text-xs font-mono text-slate-500 dark:text-gray-400">
-              Normalized Scale: 0% (Split Tie) → 100% (Unanimous)
+              Normalized Scale: 0% (Split Tie) ΓåÆ 100% (Unanimous)
             </span>
           </div>
 
@@ -1115,7 +1091,7 @@ const Analytics = () => {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-white">
-                <span>🏆</span> Top Decisions & Consensus Index
+                <span>≡ƒÅå</span> Top Decisions & Consensus Index
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 sm:text-sm dark:text-gray-400">
                 Showing {filteredDecisions.length} matching decisions sorted by{' '}
@@ -1200,7 +1176,7 @@ const Analytics = () => {
                             onClick={() => handleOpenDetail(dec.id)}
                             className="inline-flex min-h-[36px] items-center rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                           >
-                            Inspect 🔍
+                            Inspect ≡ƒöì
                           </button>
                         </td>
                       </tr>
@@ -1271,7 +1247,7 @@ const Analytics = () => {
                       onClick={() => handleOpenDetail(dec.id)}
                       className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                     >
-                      Inspect Details & Export 🔍
+                      Inspect Details & Export ≡ƒöì
                     </button>
                   </div>
                 );
@@ -1281,7 +1257,7 @@ const Analytics = () => {
         </section>
 
         {/* Drill-down Analytics Modal */}
-        {(selectedDecisionDetail || detailLoading) && (
+        {(selectedDecisionDetail || detailLoading || detailError) && (
           <div
             role="dialog"
             aria-modal="true"
@@ -1291,11 +1267,11 @@ const Analytics = () => {
             <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl space-y-5 dark:border-gray-700 dark:bg-[#13171e]">
               <button
                 type="button"
-                onClick={() => setSelectedDecisionDetail(null)}
+                onClick={handleCloseDetail}
                 className="absolute right-4 top-4 min-h-[36px] min-w-[36px] rounded-lg text-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
                 aria-label="Close modal"
               >
-                ✕
+                Γ£ò
               </button>
 
               {detailLoading ? (
@@ -1304,6 +1280,27 @@ const Analytics = () => {
                   <span className="text-sm text-slate-500 dark:text-gray-400">
                     Loading drill-down analytics...
                   </span>
+                </div>
+              ) : detailError ? (
+                <div role="alert" className="py-12 text-center space-y-4">
+                  <div className="text-3xl">⚠️</div>
+                  <p className="text-sm text-red-500 dark:text-red-400">{detailError}</p>
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDetail(detailDecisionId)}
+                      className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-bold text-black transition"
+                    >
+                      Retry
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloseDetail}
+                      className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                    >
+                      Close
+                    </button>
+                  </div>
                 </div>
               ) : (
                 selectedDecisionDetail && (
@@ -1323,7 +1320,7 @@ const Analytics = () => {
                           </span>
                         )}
                         <span className="ml-auto text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                          {selectedDecisionDetail.status} • {selectedDecisionDetail.choiceType || 'SINGLE'}
+                          {selectedDecisionDetail.status} ΓÇó {selectedDecisionDetail.choiceType || 'SINGLE'}
                         </span>
                       </div>
                       <h3 className="text-xl font-bold text-slate-900 dark:text-white">
@@ -1379,7 +1376,7 @@ const Analytics = () => {
                             getConsensusStyle(selectedDecisionDetail.consensusScore).badge
                           }`}
                         >
-                          {selectedDecisionDetail.consensusScore}% • {selectedDecisionDetail.consensusRating}
+                          {selectedDecisionDetail.consensusScore}% ΓÇó {selectedDecisionDetail.consensusRating}
                         </span>
                       </div>
 
@@ -1393,7 +1390,7 @@ const Analytics = () => {
                       </div>
 
                       <p className="text-[11px] text-slate-500 dark:text-gray-400">
-                        Formula: Agreement Index = ((Max Option Share - 1/N) / (1 - 1/N)) × 100.
+                        Formula: Agreement Index = ((Max Option Share - 1/N) / (1 - 1/N)) ├ù 100.
                       </p>
                     </div>
 
@@ -1436,7 +1433,7 @@ const Analytics = () => {
                           disabled={exportingType === 'decision-csv'}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                         >
-                          <span>⬇</span>
+                          <span>Γ¼ç</span>
                           <span>Download CSV</span>
                         </button>
                         <button
@@ -1445,7 +1442,7 @@ const Analytics = () => {
                           disabled={exportingType === 'decision-pdf'}
                           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
                         >
-                          <span>📄</span>
+                          <span>≡ƒôä</span>
                           <span>Download PDF</span>
                         </button>
                       </div>
@@ -1453,7 +1450,7 @@ const Analytics = () => {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => setSelectedDecisionDetail(null)}
+                          onClick={handleCloseDetail}
                           className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                         >
                           Close
@@ -1463,7 +1460,7 @@ const Analytics = () => {
                           onClick={() => navigate(`/polls/${selectedDecisionDetail.decisionId}`)}
                           className="min-h-[40px] rounded-lg bg-amber-400 px-4 text-xs font-bold text-black shadow-md shadow-amber-400/20 transition hover:bg-amber-300"
                         >
-                          View / Vote in Poll →
+                          View / Vote in Poll ΓåÆ
                         </button>
                       </div>
                     </div>
